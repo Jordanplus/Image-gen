@@ -154,6 +154,8 @@ def _idle_watch():
     """閒置超過 IDLE_SECONDS 就結束整個 process（徹底釋放 RAM）。"""
     while True:
         time.sleep(20)
+        if _lock.locked():
+            continue  # 正在處理請求或載入權重中，絕非閒置
         if time.time() - _last > IDLE_SECONDS:
             print(f"[klein_worker] idle > {IDLE_SECONDS}s → 結束以釋放 RAM", flush=True)
             os._exit(0)

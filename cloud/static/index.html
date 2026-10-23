@@ -47,7 +47,8 @@
 </style>
 </head>
 <body>
-  <h1>🎨 ImageGen <span>· v9 (Qwen 3.8 無審查)</span> <span id="hw-badge" style="display:none; font-size:12px; font-weight:normal; background:#1b2840; color:#8ab4f8; padding:3px 9px; border-radius:12px; vertical-align:middle;"></span></h1>
+  <h1>🎨 ImageGen <span>· v10</span> <span id="hw-badge" style="display:none; font-size:12px; font-weight:normal; background:#1b2840; color:#8ab4f8; padding:3px 9px; border-radius:12px; vertical-align:middle;"></span></h1>
+  <button id="install-btn" style="display:none; width:100%; margin: 4px 0 12px; background:#182844; color:#9ec5fe; border:1px solid #3b82f6; padding:10px; font-size:14px; font-weight:600; border-radius:10px; cursor:pointer;">📲 將此版本安裝為手機桌面 App</button>
 
   <div class="card">
     <label>想生什麼？（用中文/口語描述意圖即可，Claude 會幫你寫 prompt）</label>
@@ -61,13 +62,13 @@
       <div>
         <label>模型</label>
         <select id="model">
-          <option value="local/flux2-klein-9b-uncensored">本地 9B · 4-bit 無審查 (24GB Mac mini, ~90秒)</option>
-          <option value="local/flux2-klein-9b">本地 9B · 4-bit 寫實 (24GB Mac mini, ~90秒)</option>
-          <option value="openai/gpt-image-2.5-sunburst">gpt-image-2.5 Sunburst · 品質高</option>
+          <option value="openai/gpt-image-2.5-sunburst" selected>gpt-image-2.5 Sunburst · 品質高</option>
           <option value="openai/gpt-image-2.5-flare">gpt-image-2.5 Flare · 較快</option>
           <option value="openai/gpt-image-2">gpt-image-2 · 舊版備援</option>
           <option value="google/nano-banana-pro">nano-banana-pro</option>
           <option value="google/nano-banana-2">nano-banana-2</option>
+          <option value="local/flux2-klein-9b-uncensored">本地 9B · 4-bit 無審查 (24GB Mac mini, ~90秒)</option>
+          <option value="local/flux2-klein-9b">本地 9B · 4-bit 寫實 (24GB Mac mini, ~90秒)</option>
         </select>
       </div>
       <div>
@@ -449,6 +450,24 @@ async function loadConfig() {
     console.log('Config load skipped:', e);
   }
 }
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  const btn = $('install-btn');
+  if (btn) {
+    btn.style.display = 'block';
+    btn.onclick = async () => {
+      btn.style.display = 'none';
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+      }
+    };
+  }
+});
+
 loadConfig();
 </script>
 </body>

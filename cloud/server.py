@@ -413,7 +413,7 @@ def generate(
                                           "out_name": out_name}).encode()
                     rq = urllib.request.Request(f"{KLEIN_URL}/generate", data=payload,
                                                 headers={"Content-Type": "application/json"})
-                    with urllib.request.urlopen(rq, timeout=900) as r:
+                    with urllib.request.urlopen(rq, timeout=3600) as r:
                         lbox["result"] = json.loads(r.read())
                 except Exception as e:  # noqa: BLE001
                     lbox["error"] = str(e)
