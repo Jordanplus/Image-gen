@@ -47,7 +47,7 @@
 </style>
 </head>
 <body>
-  <h1>🎨 ImageGen <span>· apipass gpt-image-2.5</span> <span id="hw-badge" style="display:none; font-size:12px; font-weight:normal; background:#1b2840; color:#8ab4f8; padding:3px 9px; border-radius:12px; vertical-align:middle;"></span></h1>
+  <h1>🎨 ImageGen <span>· v9 (Qwen 3.8 無審查)</span> <span id="hw-badge" style="display:none; font-size:12px; font-weight:normal; background:#1b2840; color:#8ab4f8; padding:3px 9px; border-radius:12px; vertical-align:middle;"></span></h1>
 
   <div class="card">
     <label>想生什麼？（用中文/口語描述意圖即可，Claude 會幫你寫 prompt）</label>
@@ -61,12 +61,13 @@
       <div>
         <label>模型</label>
         <select id="model">
+          <option value="local/flux2-klein-9b-uncensored">本地 9B · 4-bit 無審查 (24GB Mac mini, ~90秒)</option>
+          <option value="local/flux2-klein-9b">本地 9B · 4-bit 寫實 (24GB Mac mini, ~90秒)</option>
           <option value="openai/gpt-image-2.5-sunburst">gpt-image-2.5 Sunburst · 品質高</option>
           <option value="openai/gpt-image-2.5-flare">gpt-image-2.5 Flare · 較快</option>
           <option value="openai/gpt-image-2">gpt-image-2 · 舊版備援</option>
           <option value="google/nano-banana-pro">nano-banana-pro</option>
           <option value="google/nano-banana-2">nano-banana-2</option>
-          <option value="local/flux2-klein-9b">本地 9B · 寫實高畫質(免額度,約 90 秒)</option>
         </select>
       </div>
       <div>
@@ -83,13 +84,14 @@
       </div>
     </div>
 
-    <label class="chk"><input id="writep" type="checkbox" checked> 讓 Claude 幫我寫 prompt（取消＝直接用上面文字）</label>
+    <label class="chk"><input id="writep" type="checkbox" checked> 讓 AI 幫我寫 prompt（取消＝直接用上面文字）</label>
 
     <label>寫 prompt 的模型（丟參考圖時 Haiku 會自動升 Sonnet）</label>
     <select id="pmodel">
-      <option value="haiku">Haiku · 最省額度</option>
-      <option value="sonnet" selected>Sonnet · 推薦（品質≈Opus）</option>
-      <option value="opus">Opus · 最強最細（燒額度快）</option>
+      <option value="sonnet" selected>Claude Sonnet · 推薦（品質≈Opus）</option>
+      <option value="ollama/qwen3.8">Qwen 3.8 · 本地無審查 (IQ3, 即時釋放顯存)</option>
+      <option value="haiku">Claude Haiku · 最省額度</option>
+      <option value="opus">Claude Opus · 最強最細（燒額度快）</option>
     </select>
 
     <button id="go">生成</button>
@@ -142,7 +144,10 @@
   </div>
 
 <script>
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { window.location.reload(); });
+}
 const $ = id => document.getElementById(id);
 const thumbs = $('thumbs');
 $('files').addEventListener('change', () => {
@@ -152,6 +157,11 @@ $('files').addEventListener('change', () => {
   });
 });
 $('writep').addEventListener('change', () => { $('pmodel').disabled = !$('writep').checked; });
+$('model').addEventListener('change', () => {
+  if ($('model').value.includes('uncensored')) {
+    $('pmodel').value = 'ollama/qwen3.8';
+  }
+});
 
 async function readNdjson(response, onEvent) {
   const reader = response.body.getReader();
@@ -270,10 +280,12 @@ $('go').addEventListener('click', async () => {
   // 跳動的階段訊息 + 秒數（就算串流被緩衝，計時器照跳，不會像當機）
   const isLocal = $('model').value.startsWith('local/');   // 本地 9B vs apipass → 文案不同
   const isUncensored = $('model').value.includes('uncensored');
+  const isOllamaPrompt = $('pmodel').value.startsWith('ollama');
+  const promptLabel = isOllamaPrompt ? 'Qwen 3.8 本地無審查擴寫中（即時釋放顯存）…' : 'Claude 正在寫 prompt…';
   const genMsg = isLocal ? ('🎨 本地 9B' + (isUncensored ? '（無審查）' : '') + ' 生圖中…（' + (window.__hostConfig && window.__hostConfig.is_32gb ? '32GB M5 原生 ~40秒' : '24GB Mac mini ~90秒') + '）')
                          : '🎨 生圖中…（apipass，通常還要 20–50 秒）';
   const t0 = Date.now();
-  let stageMsg = $('writep').checked ? '✍️ Claude 正在寫 prompt…' : genMsg;
+  let stageMsg = $('writep').checked ? ('✍️ ' + promptLabel) : genMsg;
   const render = () => { $('status').innerHTML =
     '<span class="spin"></span>' + stageMsg + '（已 ' + Math.round((Date.now()-t0)/1000) + ' 秒）'; };
   const timer = setInterval(render, 500); render();
@@ -281,7 +293,7 @@ $('go').addEventListener('click', async () => {
 
   const onEvent = (ev) => {
     if (ev.stage === 'writing_prompt') {         // 寫 prompt 心跳（保活）：顯示伺服器已等秒數
-      stageMsg = '✍️ Claude 正在寫 prompt…（伺服器已等 ' + (ev.waited || 0) + ' 秒）';
+      stageMsg = '✍️ ' + promptLabel + '（伺服器已等 ' + (ev.waited || 0) + ' 秒）';
     } else if (ev.stage === 'prompt') {
       if (ev.prompt) {
         $('prompt').textContent = '📝 ' + ev.prompt + (ev.note ? '　（' + ev.note + '）' : '');
@@ -423,14 +435,12 @@ async function loadConfig() {
     }
     if (cfg.local_models && cfg.local_models.length) {
       const sel = $('model');
-      [...sel.options].forEach(opt => { if (opt.value.startsWith('local/')) opt.remove(); });
       cfg.local_models.forEach(m => {
-        const opt = document.createElement('option');
-        opt.value = m.id;
-        opt.textContent = m.label;
-        sel.appendChild(opt);
+        const opt = [...sel.options].find(o => o.value === m.id);
+        if (opt) {
+          opt.textContent = m.label;
+        }
       });
-      if (cfg.default_model) sel.value = cfg.default_model;
     }
     if (cfg.default_resolution && !$('resolution').value) {
       $('resolution').value = cfg.default_resolution;

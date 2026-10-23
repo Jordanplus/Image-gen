@@ -1,7 +1,7 @@
 // 最小 service worker：讓 PWA 可安裝（獨立視窗/圖示）+ app shell 離線可開。
 // 注意：Service Worker 只在安全來源（HTTPS 或 localhost）註冊；
 // Tailscale 純 http IP 不算安全來源 → 用 Funnel/`tailscale serve` 或 Cloudflare Tunnel 提供 HTTPS。
-const CACHE = 'imagegen-v7-facelock';  // v7: 支援本地 9B 參考圖鎖臉編輯
+const CACHE = 'imagegen-v9-live';  // v9: 強制最新版本，載入 Qwen 3.8 與無審查支援
  
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest'])));
@@ -22,7 +22,7 @@ self.addEventListener('fetch', (e) => {
   // 頁面（index.html）：network-first → 線上永遠拿最新 UI，離線退回快取
   if (e.request.mode === 'navigate' || u.pathname === '/') {
     e.respondWith(
-      fetch(e.request)
+      fetch(e.request, { cache: 'no-store' })
         .then((r) => { const cp = r.clone(); caches.open(CACHE).then((c) => c.put('/', cp)); return r; })
         .catch(() => caches.match('/'))
     );

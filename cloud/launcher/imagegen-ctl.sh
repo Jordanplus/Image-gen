@@ -151,6 +151,11 @@ status() {
   else
     echo "寫prompt: 🟢 Claude（Mac 訂閱 · LaunchAgent 讀 Keychain；卡住會自動退回原文）"
   fi
+  if /usr/bin/curl -fsS -m 2 "http://127.0.0.1:11434/api/tags" >/dev/null 2>&1; then
+    echo "本地LLM : 🟢 Ollama 就緒（Qwen 3.8 無審查）"
+  else
+    echo "本地LLM : ⚪️ Ollama 未啟動"
+  fi
   echo "網址　: $URL"
   echo "Token : $(cat "$TOKFILE" 2>/dev/null)"
 }

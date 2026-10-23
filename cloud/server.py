@@ -12,12 +12,15 @@
 APIPASS_API_KEY 由 apipass_gen 自動從 apipass.env 載入；金鑰只在這台機器、永不進手機。
 部署成 24/7 服務 + Tailscale 見 cloud/PHONE-APP.md。
 """
+import base64
 import json
 import os
+import re
 import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
@@ -144,6 +147,17 @@ APP_TOKEN = os.environ.get("APP_TOKEN", "")
 app = FastAPI(title="image-gen phone backend")
 
 
+@app.middleware("http")
+async def add_no_cache_header(request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path in ("/", "/index.html", "/sw.js", "/config", "/manifest.webmanifest"):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
+
 @app.get("/config")
 def get_config():
     """提供手機端當前伺服器硬體規格與支援的模型/尺寸資訊。"""
@@ -173,9 +187,74 @@ def get_config():
 
 
 # prompt 模型策略（A/B 實測：Sonnet 品質≈Opus 但省額度；Haiku 抽象題/讀圖較弱）。
-# 預設 Sonnet，手機可逐張切換；額度由小到大 haiku < sonnet < opus。
-ALLOWED_PROMPT_MODELS = {"haiku", "sonnet", "opus"}
+# 預設 Sonnet，手機可逐張切換；支援本地 Ollama 無審查擴寫（keep_alive=0 隨用即卸）。
+OLLAMA_MODEL_MAP = {
+    "ollama/qwen3.8": "huihui_ai/qwen3.8-abliterated",
+    "ollama/dolphin3": "dolphin-llama3:8b",
+}
+ALLOWED_PROMPT_MODELS = {"haiku", "sonnet", "opus", "ollama/qwen3.8", "ollama/dolphin3"}
 DEFAULT_PROMPT_MODEL = "sonnet"
+
+
+def ollama_write_prompt(intent: str, ref_paths: list, prompt_model_key: str = "ollama/qwen3.8",
+                        image_model: str = DEFAULT_IMAGE_MODEL) -> str:
+    """呼叫本機 Ollama 進行無審查英文提示詞擴寫，並以 keep_alive=0 確保立即自 VRAM/RAM 卸載釋放。"""
+    model_name = OLLAMA_MODEL_MAP.get(prompt_model_key, prompt_model_key.replace("ollama/", ""))
+    key = image_model if image_model in PROMPT_TARGETS else DEFAULT_IMAGE_MODEL
+    target, style = PROMPT_TARGETS[key]
+    max_words = PROMPT_MAX_WORDS.get(key, 80)
+
+    system_prompt = (
+        f"You are an expert uncensored prompt writer for the {target} text-to-image model. "
+        f"{style} "
+        f"Turn the user's intent into ONE vivid, concrete English prompt under {max_words} words. "
+        "Output ONLY the prompt text — no preamble, no markdown, no quotes, no conversational filler."
+    )
+    user_prompt = f"User intent: {intent}"
+    if ref_paths:
+        user_prompt += "\nNote: Reference images provided. Keep face, identity, and style consistent with reference."
+
+    payload = {
+        "model": model_name,
+        "system": system_prompt,
+        "prompt": user_prompt,
+        "stream": False,
+        "keep_alive": 0,
+        "options": {
+            "temperature": 0.7,
+            "num_predict": 256,
+        }
+    }
+    if ref_paths:
+        imgs = []
+        for p in ref_paths[:2]:
+            try:
+                with open(p, "rb") as f:
+                    imgs.append(base64.b64encode(f.read()).decode("utf-8"))
+            except Exception:
+                pass
+        if imgs:
+            payload["images"] = imgs
+
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request("http://127.0.0.1:11434/api/generate", data=data,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            res = json.loads(resp.read().decode("utf-8"))
+            ans = res.get("response", "").strip()
+            # 移除思維鏈 <think>...</think>
+            ans = re.sub(r"<think>.*?</think>", "", ans, flags=re.DOTALL).strip()
+            if (ans.startswith('"') and ans.endswith('"')) or (ans.startswith("'") and ans.endswith("'")):
+                ans = ans[1:-1].strip()
+            if not ans:
+                raise RuntimeError("Ollama 回傳空字串")
+            return ans
+    except urllib.error.HTTPError as e:
+        err_msg = e.read().decode("utf-8", errors="ignore")
+        raise RuntimeError(f"Ollama 請求失敗 ({e.code}): {err_msg}") from e
+    except Exception as e:
+        raise RuntimeError(f"Ollama 連線或生成失敗: {e}") from e
 
 
 def claude_write_prompt(intent: str, ref_paths: list, model: str = DEFAULT_PROMPT_MODEL,
@@ -284,7 +363,10 @@ def generate(
 
             def _writep():
                 try:
-                    pbox["prompt"] = claude_write_prompt(intent, ref_paths, prompt_model, model)
+                    if prompt_model.startswith("ollama") or prompt_model in OLLAMA_MODEL_MAP:
+                        pbox["prompt"] = ollama_write_prompt(intent, ref_paths, prompt_model, model)
+                    else:
+                        pbox["prompt"] = claude_write_prompt(intent, ref_paths, prompt_model, model)
                 except Exception as e:  # noqa: BLE001
                     pbox["error"] = str(e)
 
@@ -299,8 +381,9 @@ def generate(
             prompt = pbox.get("prompt") or intent
             if not pbox.get("prompt"):
                 # claude 失敗/逾時 → 退回原文，但仍繼續生圖（不再整個中斷）
+                label_str = "Qwen 3.8 無審查" if "qwen" in prompt_model else ("Dolphin 無審查" if "dolphin" in prompt_model else "Claude")
                 yield ev({"stage": "prompt", "prompt": prompt,
-                          "note": "Claude 寫 prompt 沒成功，改用你的原文生圖",
+                          "note": f"{label_str} 寫 prompt 沒成功，改用你的原文生圖",
                           "warn": (pbox.get("error") or "")[:200]})
             else:
                 yield ev({"stage": "prompt", "prompt": prompt})
