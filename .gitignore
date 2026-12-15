@@ -14,7 +14,10 @@ ComfyUI/
 venv/
 .venv-face/
 .venv-mlx/
-.claude/
+# .claude/：只把 skills 放進版控；個人設定與各 skill 的虛擬環境不進
+.claude/*
+!.claude/skills/
+.claude/skills/*/.venv/
 
 # ============================================================
 #  Generated output & large / personal binary assets
