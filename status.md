@@ -1,5 +1,11 @@
 # status.md
 
+## 2026-12-23：線上模型更新為 GPT Image 2.6／Nano Banana 3
+- `-b openai` → `gpt-image-2.6-sunburst`（`-m fast` → flare）；`-b gemini` → `nano-banana-3`；手機選單同步，快取 v12。
+- `apipass_gen.py` 改用 `MODEL_FIELDS` 對照表，修正 Nano Banana 參考圖送錯欄位；新增 `--opt`（透明背景、GIF、SVG、網路搜尋、遮罩）與 8K。
+- 驗證：本機假 apipass 伺服器 14 項通過。**未實測**：實際出圖、base64 參考圖是否被接受、`*-direct` 後端。
+- 期限：OpenAI 公告 `gpt-image-2` 於 2027-02-10 停用。
+
 ## 2026-12-23：FLUX 3 Klein 取代 klein-9B
 - 修臉、旅遊合成、手機版、GUI 都改用 `flux3-klein`，跑在獨立環境 `.venv-mflux25`；實測數字見 `docs/LOCAL-MODELS.md`。
 - GUI 改成固定用一位虛構成年人物，拿掉真人照片預設、上傳鎖臉與裸露／胸型選項；放大從 SUPIR（這台沒裝模型）改為 SeedVR2。

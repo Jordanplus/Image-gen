@@ -42,7 +42,7 @@ image-gen/
 │  └─ legacy/                舊版存查（my_imagen.py）
 ├─ workflows/       ComfyUI workflow JSON（現役 face_fix；legacy/ 放舊版與孤兒）
 ├─ recipes/         獨立生成腳本（flux2_resident、gen_photo_v2、transform_v3…）
-├─ cloud/           ☁️ 線上備援路線（apipass.dev：GPT-image-2.5 / Nano Banana，見 cloud/README.md）
+├─ cloud/           ☁️ 線上備援路線（apipass.dev：GPT Image 2.6 / Nano Banana 3，見 cloud/README.md）
 ├─ docs/            文件（METHODS / LOCAL-MODELS）
 ├─ README.md  toolchain.md  plan.md  status.md  update-plan.md
 ├─ setup.sh  start_backend.sh  download_model.sh
@@ -101,6 +101,31 @@ cd ~/claude/image-gen && ./start_backend.sh
 ```bash
 cd ~/claude/image-gen && source venv/bin/activate
 ```
+
+---
+
+## ⚡ 本地 FLUX 3 Klein：修臉、旅遊合成、網頁介面、手機版
+
+不需要啟動 ComfyUI。每台機器先裝一次環境（獨立資料夾，不影響舊的 mflux）：
+
+```bash
+uv venv --python 3.12 .venv-mflux25
+uv pip install --python .venv-mflux25 mflux==0.25.0 'opencv-python>=4.14,<5'
+```
+
+| 要做的事 | 指令（專案根目錄） | M5 32GB 實測 |
+|---|---|---|
+| 網頁介面 | `make gui`（第一次先跑 `.venv-mflux25/bin/python recipes/gui/make_character.py` 產生虛構人物） | 有參考圖約 106 秒、純文字約 60 秒、放大 2 倍約 28 秒 |
+| 修臉（痘痘、斑點） | `.venv-mflux25/bin/python recipes/personal/retouch_face.py 照片.jpg -o 結果.png` | 約 3 分鐘 |
+| 旅遊合成 | `.venv-mflux25/bin/python recipes/personal/travel_with_me.py --refs 臉1.jpg 臉2.jpg --scene "英文場景描述" --seeds 2` | 3 張參考圖約 4 分鐘／張 |
+| 手機版 | 見 [`cloud/PHONE-APP.md`](cloud/PHONE-APP.md)，模型選「本地 FLUX 3 Klein」 | 純文字約 70 秒、有參考圖約 160 秒 |
+
+**用法重點**
+- 提示詞寫**完整的成圖描述**（取景、人物、服裝、場景、光線），不要只寫「把 A 改成 B」。**比喻會被畫成實物**。
+- 參考圖裁到只剩臉和頭髮，否則衣服、頭巾會被帶進成品。同背景的正面照沒辦法讓它轉成側臉。
+- 痘痘明顯時修臉加 `--strength 1`（預設 0.7 只會變淡）；額頭與臉緣仍可能留淡痕。
+- 不要同時跑兩個模型，記憶體會不夠而變慢。
+- 授權：本人與關係企業年營收低於 US$5,000,000 才可商用，細節見 [`docs/LOCAL-MODELS.md`](docs/LOCAL-MODELS.md)。
 
 ---
 

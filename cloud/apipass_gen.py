@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""apipass.dev (task-based) gpt-image-2.5 / gpt-image-2 / nano-banana adapter.
+"""apipass.dev (task-based) gpt-image-2.6 / nano-banana-3 等模型的 adapter。
 
 apipass.dev 是雲端影像的非同步轉售包裝：createTask → 輪詢 recordInfo → 取回 CDN 圖 URL，
 與官方同步 schema 不同，故獨立成此 adapter。`generate_apipass()` 可被 generate_image.py
@@ -10,7 +10,7 @@ apipass.dev 是雲端影像的非同步轉售包裝：createTask → 輪詢 reco
 
 CLI：
   export APIPASS_API_KEY=<apk_...>
-  python apipass_gen.py --prompt-file p.txt -o out.png [--aspect 1:1] [--resolution 4K] [-r ref.png]
+  python apipass_gen.py --prompt-file p.txt -o out.png [--aspect 1:1] [--resolution 4K] [-r ref.png] [--opt background=transparent]
 """
 import argparse
 import base64
@@ -36,16 +36,30 @@ except ImportError:
 API_BASE = "https://api.apipass.dev"
 CREATE_PATH = "/api/v1/jobs/createTask"
 RECORD_PATH = "/api/v1/jobs/recordInfo"
-DEFAULT_MODEL = "openai/gpt-image-2.5-sunburst"
+DEFAULT_MODEL = "openai/gpt-image-2.6-sunburst"
 
-# gpt-image-2.5 系列（openai/gpt-image-2.5、-flare、-sunburst）在 apipass 的輸入欄位與 gpt-image-2 不同。
-# 出處：apipass 模型頁 https://apipass.dev/model/gpt-image-25/openai_gpt-image-2.5（2026-09-14 查）
-#   - 文件列的輸入欄位只有 prompt / input_urls / aspect_ratio / resolution。
-#   - 參考圖用 input_urls（最多 16），不是 gpt-image-2 的 images；沿用 images 很可能被忽略（未實測）。
-#   - 沒有 quality，只依解析度 1k/2k/4k 計點。
-GPT25_PREFIX = "openai/gpt-image-2.5"
+# 每個模型在 apipass 的輸入欄位名稱都不同，送錯欄位時參考圖可能被靜靜忽略。
+# 出處：各模型頁 https://apipass.dev/model/<系列>/<標識>（2026-12-23 查）。由上往下比對前綴，第一個符合的生效。
+#   refs／max_refs：參考圖欄位與張數上限；aspect：比例欄位；upper：解析度送大寫（1K）或小寫（1k）；
+#   resolutions：可用解析度；quality：收不收 quality 欄位。
+_OLD = dict(refs="images", max_refs=5, aspect="aspect_ratio", upper=False, resolutions=("1K", "2K", "4K"), quality=True)
+MODEL_FIELDS = (
+    ("openai/gpt-image-2.6", {**_OLD, "refs": "input_urls", "max_refs": 16}),
+    ("openai/gpt-image-2.5", {**_OLD, "refs": "input_urls", "max_refs": 16, "quality": False}),
+    ("google/nano-banana-3", {**_OLD, "refs": "image_urls", "max_refs": 14, "aspect": "size", "upper": True,
+                              "resolutions": ("1K", "2K", "4K", "8K"), "quality": False}),
+    ("google/nano-banana-pro", {**_OLD, "refs": "image_input", "max_refs": 8, "upper": True, "quality": False}),
+    ("google/nano-banana-", {**_OLD, "refs": "image_input", "max_refs": 14, "upper": True, "quality": False}),
+)
+# 這三個是處理既有圖片的工具（輸入 image_url、可能回傳多張），欄位和生圖完全不同，這支 adapter 沒有接。
+UNSUPPORTED = ("google/nano-banana-3-segment", "google/nano-banana-3-layer-decomposition", "google/nano-banana-3-upscale")
 
-IMG_EXT = (".png", ".jpg", ".jpeg", ".webp")
+
+def model_fields(model):
+    return next((f for prefix, f in MODEL_FIELDS if model.startswith(prefix)), _OLD)
+
+
+IMG_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg")
 DONE_BAD = {"fail", "failed", "error", "cancelled", "canceled", "timeout"}
 
 
@@ -135,6 +149,10 @@ def _download_bytes(url):
 
 def _save_image(data, output_filename):
     """依 output 副檔名正規化格式存檔（apipass 常回 JPEG；避免副檔名與內容不符）。"""
+    if output_filename.lower().endswith((".gif", ".svg")):  # 動畫與向量圖重新編碼會壞掉，原樣存
+        with open(output_filename, "wb") as f:
+            f.write(data)
+        return len(data)
     from PIL import Image
     img = Image.open(io.BytesIO(data))
     ext = os.path.splitext(output_filename)[1].lower()
@@ -161,13 +179,13 @@ def _image_ref(p):
 
 def generate_apipass(prompt, output_filename, aspect_ratio="1:1", resolution=None,
                      quality=None, images=None, model=DEFAULT_MODEL, base64_output=False,
-                     poll=6, max_wait=300, log=print):
+                     poll=6, max_wait=300, log=print, options=None):
     """apipass 文生圖 / 圖生圖。成功回傳 output_filename，失敗回傳 None。
 
-    resolution: None/"1K"/"2K"/"4K" → apipass input.resolution（小寫 1k/2k/4k）。
-    quality:    None/"low"/"medium"/"high" → apipass input.quality（gpt-image-2 用；gpt-image-2.5 無此欄位，自動略過）。
-    images:     參考圖清單（本地路徑或 URL，最多 5）→ gpt-image-2.5 送 input.input_urls、其餘送 input.images
-                （Identity Lock / image-to-image）。
+    resolution: None/"1K"/"2K"/"4K"/"8K"（8K 只有 nano-banana-3）→ apipass input.resolution。
+    quality:    None/"low"/"medium"/"high" → apipass input.quality（不收這個欄位的模型自動略過）。
+    images:     參考圖清單（本地路徑或 URL；張數上限與欄位名稱依模型，見 MODEL_FIELDS）。
+    options:    其他欄位原樣併入 input，如 {"background": "transparent"}、{"output_format": "gif", "frame_count": 12}。
     """
     try:
         _key()
@@ -175,21 +193,29 @@ def generate_apipass(prompt, output_filename, aspect_ratio="1:1", resolution=Non
         log(f"錯誤：{e}")
         return None
 
-    is_gpt25 = model.startswith(GPT25_PREFIX)
+    if model.startswith(UNSUPPORTED):
+        log(f"❌ {model} 是圖片處理工具，這支 adapter 還沒接（見 APIPASS-MODELS.md）。")
+        return None
+    fields = model_fields(model)
+    if resolution and resolution.upper() not in fields["resolutions"]:
+        log(f"❌ {model} 不支援 {resolution}，可用：{'/'.join(fields['resolutions'])}")
+        return None
     inp = {
         "prompt": prompt,
-        "aspect_ratio": aspect_ratio or "1:1",
+        fields["aspect"]: aspect_ratio or "1:1",
     }
-    if not is_gpt25:  # 2.5 文件沒列這個欄位，不送
+    if fields is _OLD:  # 其他模型的文件沒列這個欄位，不送
         inp["enable_base64_output"] = bool(base64_output)
     if resolution:
-        inp["resolution"] = resolution.lower()
-    if quality and not is_gpt25:
+        inp["resolution"] = resolution.upper() if fields["upper"] else resolution.lower()
+    if quality and fields["quality"]:
         inp["quality"] = quality
-    ref_key = "input_urls" if is_gpt25 else "images"
+    ref_key = fields["refs"]
     if images:
+        if len(images) > fields["max_refs"]:
+            log(f"⚠️ {model} 最多 {fields['max_refs']} 張參考圖，略過後面 {len(images) - fields['max_refs']} 張")
         refs = []
-        for p in images[:5]:
+        for p in images[:fields["max_refs"]]:
             try:
                 refs.append(_image_ref(p))
             except Exception as e:
@@ -199,9 +225,10 @@ def generate_apipass(prompt, output_filename, aspect_ratio="1:1", resolution=Non
             return None
         inp[ref_key] = refs
         log(f"🖼️ Identity Lock：{len(refs)} 張參考圖 (input.{ref_key})")
+    inp.update(options or {})
     body = {"model": model, "input": inp}
     log(f"🚀 apipass createTask → {model} / aspect={aspect_ratio or '1:1'} / "
-        f"res={resolution or '預設'} / quality={inp.get('quality') or ('不適用' if is_gpt25 else '預設')} / "
+        f"res={resolution or '預設'} / quality={inp.get('quality') or ('預設' if fields['quality'] else '不適用')} / "
         f"refs={len(inp.get(ref_key, []))}")
     try:
         create = _req(CREATE_PATH, body=body, method="POST")
@@ -248,18 +275,34 @@ def generate_apipass(prompt, output_filename, aspect_ratio="1:1", resolution=Non
     return None
 
 
+def parse_options(pairs):
+    """把 ["background=transparent", "frame_count=12"] 轉成 dict；值能當 JSON 解讀就轉型，否則當字串。"""
+    out = {}
+    for pair in pairs or []:
+        key, sep, value = pair.partition("=")
+        if not sep or not key:
+            raise ValueError(f"--opt 要寫成 欄位=值，收到 {pair!r}")
+        try:
+            out[key] = json.loads(value)
+        except ValueError:
+            out[key] = value
+    return out
+
+
 def main():
-    ap = argparse.ArgumentParser(description="apipass.dev gpt-image-2.5 / gpt-image-2 / nano-banana adapter")
+    ap = argparse.ArgumentParser(description="apipass.dev gpt-image-2.6 / nano-banana-3 adapter")
     ap.add_argument("-p", "--prompt")
     ap.add_argument("--prompt-file")
     ap.add_argument("-o", "--output", required=True)
     ap.add_argument("--aspect", default="1:1")
-    ap.add_argument("-q", "--resolution", choices=["1K", "2K", "4K"], default=None,
-                    help="apipass input.resolution（1k/2k/4k）")
+    ap.add_argument("-q", "--resolution", choices=["1K", "2K", "4K", "8K"], default=None,
+                    help="解析度（8K 只有 google/nano-banana-3）")
     ap.add_argument("--quality", choices=["low", "medium", "high"], default=None,
-                    help="apipass input.quality（僅 gpt-image-2；gpt-image-2.5 無此欄位會略過、nano-banana 可能忽略）")
+                    help="apipass input.quality（gpt-image-2.6／2；不收的模型會略過）")
     ap.add_argument("-r", "--ref", nargs="+", default=None,
-                    help="參考圖（本地路徑或 URL，最多 5）→ Identity Lock / image-to-image")
+                    help="參考圖（本地路徑或 URL；上限依模型：gpt-image-2.6 16 張、nano-banana-3 14 張）")
+    ap.add_argument("--opt", action="append", metavar="欄位=值",
+                    help="模型的其他功能，可重複，如 --opt background=transparent（見 README）")
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--base64", action="store_true")
     ap.add_argument("--poll", type=int, default=6)
@@ -275,7 +318,8 @@ def main():
 
     ok = generate_apipass(prompt, args.output, aspect_ratio=args.aspect, resolution=args.resolution,
                           quality=args.quality, images=args.ref, model=args.model,
-                          base64_output=args.base64, poll=args.poll, max_wait=args.max_wait)
+                          base64_output=args.base64, poll=args.poll, max_wait=args.max_wait,
+                          options=parse_options(args.opt))
     sys.exit(0 if ok else 1)
 
 

@@ -1,6 +1,6 @@
-# 📱 個人手機生圖 app（Mac Mini 後端 + apipass gpt-image-2.5）
+# 📱 個人手機生圖 app（Mac Mini 後端 + apipass GPT Image 2.6／Nano Banana 3 + 本地 FLUX 3）
 
-在自己的 Android 手機用 PWA 輸入意圖＋參考圖 → Mac Mini 後端用**你現有的 Claude Code 訂閱**寫 prompt → apipass `gpt-image-2.5`（預設 Sunburst）生圖回傳。**個人自用**、金鑰只在 Mac Mini、不另開付費 API。
+在自己的 Android 手機用 PWA 輸入意圖＋參考圖 → Mac Mini 後端用**你現有的 Claude Code 訂閱**寫 prompt → apipass `gpt-image-2.6`（預設 Sunburst）生圖回傳。**個人自用**、金鑰只在 Mac Mini、不另開付費 API。
 
 ```
 [Android PWA]  ──Tailscale/LAN──>  [Mac Mini: FastAPI server.py]
@@ -115,8 +115,20 @@ launchctl load ~/Library/LaunchAgents/com.imagegen.server.plist
 curl https://<機器>.<tailnet>.ts.net/healthz      # 回 {"ok":true} 即三件事都回來了
 ```
 
+## 模型怎麼選
+| 選單 | 適合 |
+|---|---|
+| gpt-image-2.6 Sunburst（預設） | 品質優先、圖內文字、照長指令排版 |
+| gpt-image-2.6 Flare | 較快的草稿 |
+| nano-banana-3 | 用參考圖改局部、保持其他部分不變 |
+| nano-banana-pro、gpt-image-2.5 Sunburst | 舊版備援，新版出問題時用 |
+| 本地 FLUX 3 Klein | 免費、圖片不外傳；M5 約 70 秒，有參考圖約 160 秒。那台機器要先裝 `.venv-mflux25`（見根 `README.md`） |
+
+32GB 機器開啟時預設選本地。8K、透明背景、GIF 手機版還沒接，請用電腦指令（見 `README.md` 的「新功能」）。
+更新後手機若還是舊選單，關掉 App 重開一次（標題會顯示 v12）。
+
 ## API
-`POST /generate`（multipart form）：`intent`(必) · `model`(預設 openai/gpt-image-2.5-sunburst；另可 openai/gpt-image-2.5-flare、openai/gpt-image-2、google/nano-banana-pro、google/nano-banana-2、local/flux2-klein-4b — 也決定 claude 寫 prompt 的風格) · `aspect`(1:1…) · `resolution`(""/1K/2K/4K) · `write_prompt`(true/false) · `refs`(檔案，最多 5)。
+`POST /generate`（multipart form）：`intent`(必) · `model`(預設 openai/gpt-image-2.6-sunburst；另可 openai/gpt-image-2.6-flare、google/nano-banana-3、google/nano-banana-pro、openai/gpt-image-2.5-sunburst、local/flux3-klein — 也決定 claude 寫 prompt 的風格) · `aspect`(1:1…) · `resolution`(""/1K/2K/4K) · `write_prompt`(true/false) · `refs`(檔案，最多 5)。
 回 `{ok, prompt, image_url}`；圖經 `GET /img/<name>` 取回。`GET /healthz` 健康檢查。
 
 ## 包成 App（兩個層級）

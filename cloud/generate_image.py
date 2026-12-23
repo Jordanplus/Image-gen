@@ -18,7 +18,7 @@ except ImportError:
 
 # apipass 非同步後端（generate_apipass 在同目錄 apipass_gen.py）
 try:
-    from apipass_gen import generate_apipass
+    from apipass_gen import generate_apipass, parse_options
 except Exception:
     generate_apipass = None
 
@@ -26,22 +26,23 @@ except Exception:
 def _apipass_model(backend: str, model_type: str) -> str:
     """後端名 → apipass.dev model id。"""
     if backend == "openai":
-        # gpt-image-2.5：fast → Flare（快）；其餘 → Sunburst（品質高，預設）
-        return "openai/gpt-image-2.5-flare" if model_type == "fast" else "openai/gpt-image-2.5-sunburst"
+        # gpt-image-2.6：fast → Flare（快）；其餘 → Sunburst（品質高，預設）
+        return "openai/gpt-image-2.6-flare" if model_type == "fast" else "openai/gpt-image-2.6-sunburst"
     if backend == "gemini":
-        return "google/nano-banana-pro" if model_type == "ultra" else "google/nano-banana-2"
-    return "openai/gpt-image-2.5-sunburst"
+        return "google/nano-banana-3"  # 第 3 代沒有分等級
+    return "openai/gpt-image-2.6-sunburst"
 
 
-def generate_image(prompt: str, output_filename: str, model_type: str = "standard", upscale_factor: str = None, seed: int = None, reference_images: list = None, resolution: str = None, aspect_ratio: str = None, backend: str = "openai", apipass_model: str = None, openai_quality: str = None):
+def generate_image(prompt: str, output_filename: str, model_type: str = "standard", upscale_factor: str = None, seed: int = None, reference_images: list = None, resolution: str = None, aspect_ratio: str = None, backend: str = "openai", apipass_model: str = None, openai_quality: str = None, options: dict = None):
     """生圖統一入口，依 backend 分流。
 
     預設後端（gemini / openai / apipass）一律經 **apipass.dev**（金鑰 APIPASS_API_KEY，來自 apipass.env）：
-      - openai  → apipass model openai/gpt-image-2.5-sunburst（-m fast → openai/gpt-image-2.5-flare）
-      - gemini  → apipass model google/nano-banana-pro(ultra) / google/nano-banana-2(其餘)
-      - apipass → 由 apipass_model 指定（預設 openai/gpt-image-2.5-sunburst，亦可填 openai/gpt-image-2、flux/qwen/seedream…）
+      - openai  → apipass model openai/gpt-image-2.6-sunburst（-m fast → openai/gpt-image-2.6-flare）
+      - gemini  → apipass model google/nano-banana-3
+      - apipass → 由 apipass_model 指定（預設 openai/gpt-image-2.6-sunburst，亦可填 google/nano-banana-pro、flux/qwen/seedream…）
     直連 SDK 版（需各自 GEMINI_API_KEY / OPENAI_API_KEY）：gemini-direct / openai-direct。
-    openai_quality：僅 openai-direct 用，指定 gpt-image-2.5 quality（low/medium/high/xhigh/max/auto）。
+    openai_quality：僅 openai-direct 用，指定 gpt-image-2.6 quality（low/medium/high/xhigh/max/auto）。
+    options：僅 apipass 後端用，模型的其他欄位（透明背景、GIF、網路搜尋…），原樣送出。
     成功回傳 output_filename，失敗回傳 None（供 A/B 對照判斷）。
     """
     if backend == "gemini-direct":
@@ -50,22 +51,23 @@ def generate_image(prompt: str, output_filename: str, model_type: str = "standar
         return _generate_openai(prompt, output_filename, model_type, upscale_factor, seed, reference_images, resolution, aspect_ratio, openai_quality)
     # 預設：經 apipass.dev
     model_id = apipass_model or _apipass_model(backend, model_type)
-    return _generate_via_apipass(prompt, output_filename, model_id, model_type, upscale_factor, seed, reference_images, resolution, aspect_ratio)
+    return _generate_via_apipass(prompt, output_filename, model_id, model_type, upscale_factor, seed, reference_images, resolution, aspect_ratio, options)
 
 
-def _generate_via_apipass(prompt, output_filename, model_id, model_type="ultra", upscale_factor=None, seed=None, reference_images=None, resolution=None, aspect_ratio=None):
-    """經 apipass.dev 生圖（gpt-image-2.5 / gpt-image-2 / nano-banana / flux …）；參考圖欄位由 apipass_gen 依模型決定（Identity Lock）。"""
+def _generate_via_apipass(prompt, output_filename, model_id, model_type="ultra", upscale_factor=None, seed=None, reference_images=None, resolution=None, aspect_ratio=None, options=None):
+    """經 apipass.dev 生圖（gpt-image-2.6 / nano-banana-3 / flux …）；參考圖欄位由 apipass_gen 依模型決定（Identity Lock）。"""
     if generate_apipass is None:
         print("錯誤：無法載入 apipass_gen.generate_apipass（確認同目錄有 apipass_gen.py）。")
         return None
     if seed is not None:
         print("ℹ️ apipass 後端不支援固定 seed，已忽略 -s。")
-    # quality 僅 gpt-image-2 吃（gpt-image-2.5 在 apipass 無此欄位，由 apipass_gen 略過）；nano-banana 等省略以免被拒。
+    # quality 只有 OpenAI 模型用；不收的模型（2.5）由 apipass_gen 略過。
     quality = None
     if model_id.startswith("openai/"):
         quality = {"ultra": "high", "standard": "medium", "fast": "low"}.get(model_type, "high")
     out = generate_apipass(prompt, output_filename, aspect_ratio=(aspect_ratio or "1:1"),
-                           resolution=resolution, quality=quality, images=reference_images, model=model_id)
+                           resolution=resolution, quality=quality, images=reference_images, model=model_id,
+                           options=options)
     if out and upscale_factor:
         print(f"🔍 執行後處理放大 ({upscale_factor})...")
         img = Image.open(out)
@@ -78,10 +80,10 @@ def _generate_via_apipass(prompt, output_filename, model_id, model_type="ultra",
 
 def _generate_gemini(prompt: str, output_filename: str, model_type: str = "standard", upscale_factor: str = None, seed: int = None, reference_images: list = None, resolution: str = None, aspect_ratio: str = None):
     """
-    使用 Gemini 3.1 (Nano Banana 2 / Pro) 直連 SDK 生成影像（gemini-direct）。
+    使用 Nano Banana 3 直連 SDK 生成影像（gemini-direct，2026-12-23 換模型名稱，未實測）。
 
     需 google-genai 套件與 GEMINI_API_KEY。一般線上生圖請改用預設的 apipass 路線（-b gemini）。
-    resolution: 原生輸出解析度 "1K"/"2K"/"4K"（Nano Banana Pro 支援，4K≈16MP）。
+    resolution: 原生輸出解析度 "1K"/"2K"/"4K"/"8K"。
     aspect_ratio: 長寬比 "1:1"/"16:9"/"9:16"/"4:3"/"3:4"。省略則用模型預設(1:1)。
     """
     # google-genai 惰性載入：apipass 路線不需此 SDK，故僅在 gemini-direct 時才 import。
@@ -101,14 +103,7 @@ def _generate_gemini(prompt: str, output_filename: str, model_type: str = "stand
     # 初始化 Gemini 客戶端
     client = genai.Client()
 
-    # 模型對照表 (2026 最新版)
-    model_mapping = {
-        "standard": "gemini-3.1-flash-image", # Nano Banana 2
-        "ultra": "gemini-3-pro-image",        # Nano Banana Pro (支援 Identity Lock)
-        "fast": "gemini-3.1-flash-image"
-    }
-
-    model_name = model_mapping.get(model_type, "gemini-3.1-flash-image")
+    model_name = "gemini-nano-banana-3"  # 第 3 代沒有分等級，model_type 不影響
 
     print(f"🚀 啟動 {model_name} (Nano Banana 系列)...")
     print(f"🎨 正在生成：{prompt}")
@@ -144,8 +139,6 @@ def _generate_gemini(prompt: str, output_filename: str, model_type: str = "stand
         image_config = None
         if resolution or aspect_ratio:
             image_config = types.ImageConfig(image_size=resolution, aspect_ratio=aspect_ratio)
-            if resolution == "4K" and model_type != "ultra":
-                print("⚠️ 4K 為 Nano Banana Pro 專屬，建議搭配 -m ultra（Flash 等級可能上限 2K）")
             print(f"🖥️ 解析度: {resolution or '模型預設(~1K)'} / 長寬比: {aspect_ratio or '模型預設(1:1)'}")
 
         # 使用 2026 最新 generate_content API
@@ -180,7 +173,7 @@ def _generate_gemini(prompt: str, output_filename: str, model_type: str = "stand
 
         print(f"✅ 影像已儲存至：{output_filename}")
 
-        # 如果有 upscale 需求 (Nano Banana 2 原生支援高品質，但仍可搭配特定處理)
+        # 如果有 upscale 需求 （純拉伸；真高解析用 resolution）
         if upscale_factor:
             print(f"🔍 執行後處理放大 ({upscale_factor})...")
             # 這裡可以加入 PIL 處理或調用特定的放大 API
@@ -198,7 +191,7 @@ def _generate_gemini(prompt: str, output_filename: str, model_type: str = "stand
         return None
 
 
-# gpt-image-2.5 自訂尺寸規則（OpenAI Image generation guide，2026-09）：
+# gpt-image-2.5／2.6 自訂尺寸規則（OpenAI Image generation guide，2026-09）：
 # 邊長為 16 的倍數、每邊 ≤ 3840、長短邊比 ≤ 3:1、總像素 655,360～8,294,400。
 _OPENAI_PIXELS_MIN = 655_360
 _OPENAI_PIXELS_MAX = 8_294_400
@@ -206,7 +199,7 @@ _OPENAI_LONG_EDGE = {"1K": 1024, "2K": 2048, "4K": 3840}
 
 
 def _openai_size(resolution: str, aspect_ratio: str):
-    """把 (resolution, aspect) 換成 gpt-image-2.5 可接受的精確 WxH。
+    """把 (resolution, aspect) 換成 gpt-image-2.6 可接受的精確 WxH。
 
     長邊依解析度取 1024/2048/3840，短邊照比例算並對齊 16 的倍數；
     超出總像素上下限時等比縮放（例：4K 1:1 → 2880x2880）。回傳 (size, warn|None)。
@@ -237,11 +230,11 @@ def _openai_size(resolution: str, aspect_ratio: str):
 
 
 def _generate_openai(prompt: str, output_filename: str, model_type: str = "standard", upscale_factor: str = None, seed: int = None, reference_images: list = None, resolution: str = None, aspect_ratio: str = None, quality: str = None):
-    """使用 OpenAI gpt-image-2.5 直連 SDK 生成影像（openai-direct，需 OPENAI_API_KEY）。
+    """使用 OpenAI gpt-image-2.6 直連 SDK 生成影像（openai-direct，需 OPENAI_API_KEY）。
 
-    ⚠️ 2026-09 依官方文件從 gpt-image-2 改寫，**尚未實測**（本機無 OPENAI_API_KEY）。
+    ⚠️ 依官方文件改寫（2026-12-23 換成 2.6），**尚未實測**（本機無 OPENAI_API_KEY）。
     一般線上生圖請改用預設 apipass 路線（-b openai）；此 direct 版供無 apipass 時備援 / A/B 對照。
-    - 模型：fast → gpt-image-2.5-flare；其餘 → gpt-image-2.5-sunburst。
+    - 模型：fast → gpt-image-2.6-flare；其餘 → gpt-image-2.6-sunburst。
     - quality：未指定時 fast→low / standard→medium / ultra→high；可用 --openai-quality 指定
       low/medium/high/xhigh/max/auto（xhigh/max 較貴）。
     - 有參考圖 → 走 images.edit（等同 Identity Lock）；否則 images.generate。
@@ -257,7 +250,7 @@ def _generate_openai(prompt: str, output_filename: str, model_type: str = "stand
         return None
 
     client = OpenAI()
-    model_name = "gpt-image-2.5-flare" if model_type == "fast" else "gpt-image-2.5-sunburst"
+    model_name = "gpt-image-2.6-flare" if model_type == "fast" else "gpt-image-2.6-sunburst"
     quality = quality or {"fast": "low", "standard": "medium", "ultra": "high"}.get(model_type, "medium")
     size, warn = _openai_size(resolution, aspect_ratio)
 
@@ -266,7 +259,7 @@ def _generate_openai(prompt: str, output_filename: str, model_type: str = "stand
     if warn:
         print(f"⚠️ {warn}")
     if seed is not None:
-        print("ℹ️ gpt-image-2.5 官方文件未列 seed 參數，已忽略 -s（A/B 跨模型本就無法共用 seed）。")
+        print("ℹ️ gpt-image-2.6 官方文件未列 seed 參數，已忽略 -s（A/B 跨模型本就無法共用 seed）。")
 
     opened = []
     try:
@@ -278,7 +271,7 @@ def _generate_openai(prompt: str, output_filename: str, model_type: str = "stand
                     missing.append(abs_path)
                     print(f"   ⚠️ 找不到參考圖: {abs_path}")
                     continue
-                # images.edit 一律送 PNG：gpt-image-2 只吃 PNG，2.5 官方文件未列輸入格式 → 沿用；專案參考圖多為 .webp。
+                # images.edit 一律送 PNG：gpt-image-2 只吃 PNG，之後的版本未查輸入格式 → 沿用；專案參考圖多為 .webp。
                 try:
                     ref_img = Image.open(abs_path)
                     if ref_img.mode not in ("RGB", "RGBA"):
@@ -349,31 +342,34 @@ def _generate_openai(prompt: str, output_filename: str, model_type: str = "stand
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Nano Banana / GPT-image-2.5 線上影像生成（apipass.dev）")
+    parser = argparse.ArgumentParser(description="Nano Banana 3 / GPT-image-2.6 線上影像生成（apipass.dev）")
     parser.add_argument("-p", "--prompt", required=True, help="影像生成提示詞")
     parser.add_argument("-o", "--output", required=True, help="輸出檔案路徑")
     parser.add_argument("-b", "--backend",
                         choices=["gemini", "openai", "apipass", "gemini-direct", "openai-direct"],
                         default="openai",
-                        help="後端（預設皆經 apipass.dev）：openai=gpt-image-2.5（首選）/ gemini=nano-banana / "
+                        help="後端（預設皆經 apipass.dev）：openai=gpt-image-2.6（首選）/ gemini=nano-banana-3 / "
                              "apipass=自訂 model(見 --apipass-model)；直連 SDK：gemini-direct / openai-direct")
     parser.add_argument("--apipass-model", default=None,
-                        help="backend=apipass 時的 model id，如 openai/gpt-image-2.5-flare、openai/gpt-image-2、"
+                        help="backend=apipass 時的 model id，如 openai/gpt-image-2.6-flare、google/nano-banana-3、"
                              "google/nano-banana-pro、flux/flux-pro-image-2、qwen/qwen-image-2、seedream/seedream-5-lite-image")
     parser.add_argument("-m", "--model", choices=["standard", "ultra", "fast"], default="ultra",
-                        help="模型等級：gemini→ultra=nano-banana-pro/其餘=nano-banana-2；"
-                             "openai→fast=gpt-image-2.5-flare/其餘=sunburst（openai-direct 另對應 quality low/medium/high）")
+                        help="等級：openai→fast=gpt-image-2.6-flare/其餘=sunburst，並對應 quality low/medium/high；"
+                             "gemini 沒有分等級，不影響")
     parser.add_argument("-u", "--upscale", choices=["x2", "x4"], default=None,
                         help="LANCZOS 後處理放大（純拉伸不增細節）；真高解析請改用 -q")
     parser.add_argument("-s", "--seed", type=int, default=None, help="隨機種子值 (僅 gemini-direct；apipass/openai 會忽略)")
     parser.add_argument("-r", "--ref", nargs="+", help="參考影像路徑 (Identity Lock)", default=None)
-    parser.add_argument("-q", "--resolution", choices=["1K", "2K", "4K"], default=None,
-                        help="原生輸出解析度（gemini 任意比；openai-direct 換算成精確尺寸）。省略＝模型預設。")
+    parser.add_argument("-q", "--resolution", choices=["1K", "2K", "4K", "8K"], default=None,
+                        help="原生輸出解析度（8K 只有 gemini；openai-direct 換算成精確尺寸）。省略＝模型預設。")
     parser.add_argument("-a", "--aspect", choices=["1:1", "16:9", "9:16", "4:3", "3:4"], default=None,
                         help="長寬比（省略＝模型預設 1:1）。如港口/地圖 16:9、立繪 3:4")
     parser.add_argument("--openai-quality", choices=["low", "medium", "high", "xhigh", "max", "auto"], default=None,
-                        help="僅 openai-direct：指定 gpt-image-2.5 quality（xhigh/max 較貴）；省略＝依 -m 對應")
+                        help="僅 openai-direct：指定 gpt-image-2.6 quality（xhigh/max 較貴）；省略＝依 -m 對應")
+    parser.add_argument("--opt", action="append", metavar="欄位=值",
+                        help="apipass 模型的其他功能，可重複，如 --opt background=transparent（見 cloud/README.md）")
 
     args = parser.parse_args()
     generate_image(args.prompt, args.output, args.model, args.upscale, args.seed, args.ref,
-                   args.resolution, args.aspect, args.backend, args.apipass_model, args.openai_quality)
+                   args.resolution, args.aspect, args.backend, args.apipass_model, args.openai_quality,
+                   parse_options(args.opt) if args.opt else None)

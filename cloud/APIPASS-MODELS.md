@@ -1,5 +1,6 @@
 # apipass.dev 圖像模型參考（可選模型清單）
 
+> **2026-12-23 補上 GPT Image 2.6 與 Nano Banana 3**（只核對這兩個系列和 Nano Banana Pro／2.1 的欄位；其他列仍是下面日期的快照）。
 > 抓取日期：2026-10-28（The-Age-of-Exploration session，user：「把這邊的選擇列入之後的建議」）。
 > 來源：模型市場 https://apipass.dev/zh/app/market ＋兩個模型頁（nano-banana-2、gpt-image-2）。
 > ⚠️ **不是全集**：市場頁寫共 71 個模型，這份只收到快照裡的 **19 個圖像模型**；用前到市場頁篩「Image Generation」核對有沒有新的。
@@ -10,28 +11,27 @@
 
 ```bash
 # 任意 apipass 模型：-b apipass --apipass-model <API 模型 ID>
-python cloud/generate_image.py -b apipass --apipass-model google/nano-banana-2 -p "..." -o out.png -q 2K -a 16:9
+python cloud/generate_image.py -b apipass --apipass-model google/nano-banana-3 -p "..." -o out.png -q 2K -a 16:9
 ```
 
 **API 模型 ID ＝ 頁面網址標識把第一個 `_` 換成 `/`**。已在模型頁核對過的：
-`google/nano-banana-2`、`openai/gpt-image-2`（別名 `gpt-image-2`）、`openai/gpt-image-2.5-sunburst`／`-flare`（本 repo 預設）。
+`openai/gpt-image-2.6-sunburst`／`-flare`（本 repo 預設）、`google/nano-banana-3`、`google/nano-banana-pro`、`google/nano-banana-2`、`openai/gpt-image-2`（別名 `gpt-image-2`）、`openai/gpt-image-2.5-sunburst`／`-flare`。
 其餘列在表裡的是**照這個規則推的，沒逐一核對**——第一次用某個模型先試一張。
 
-### ⚠️ 參考圖欄位每個模型不一樣（`apipass_gen.py` 目前只處理兩種）
+### 參考圖欄位每個模型不一樣
 
-| 模型 | 參考圖欄位 | adapter 現況 |
-|---|---|---|
-| `openai/gpt-image-2.5-*` | `input.input_urls` | ✅ 自動 |
-| `openai/gpt-image-2` | `input.images`（有參考圖時上游自動走 `/edit`） | ✅（預設就送 `images`） |
-| `google/nano-banana-2` | `input.image_input`（URL 陣列，最多 14 張，jpeg/png，每張 ≤30MB） | ❌ **adapter 送的是 `images`，參考圖可能被忽略**——`-b gemini -r ...` 改圖結果若跟參考圖無關，先查這點 |
-| 其他 | 未查 | 用前看模型頁 |
+`apipass_gen.py` 的 `MODEL_FIELDS` 會依模型自動換欄位，對照表見 [`README.md`](README.md)「運作原理」。
+表裡沒有的模型一律送 `images`（最多 5 張），**用前先到模型頁核對**；欄位送錯時參考圖可能被忽略而不報錯。
 
-另外 adapter 只取前 5 張參考圖（`images[:5]`），超過的不會報錯。
-
-## 圖像模型（19 個；價格＝每張美元，現價／原價）
+## 圖像模型（24 個；價格＝每張美元，現價／原價；標「點」的是 apipass 點數）
 
 | 模型 | 頁面標識 | 推定 API ID | 能力 | 解析度 | 價格 |
 |---|---|---|---|---|---|
+| **GPT Image 2.6** 🆕 | `openai_gpt-image-2.6-sunburst`／`-flare` | `openai/gpt-image-2.6-sunburst`／`-flare` ✔ | 文生圖、改圖（最多 16 張參考）、GIF、SVG；`quality` low/medium/high | 1K/2K/4K | 1.7／6／8 點（medium）；4K high $0.040；GIF／SVG $0.084 |
+| **Nano Banana 3** 🆕 | `google_nano-banana-3` | `google/nano-banana-3` ✔ | 文生圖、改圖（最多 14 張參考）、遮罩改圖、透明背景、網路搜尋 | 1K/2K/4K/8K | 5.78／5.78／8.09／11.55 點；用遮罩、透明或搜尋時 7.39／11.09／24.86／74.85 點 |
+| Nano Banana 3 拆圖層 🆕 | `google_nano-banana-3-layer-decomposition` | `google/nano-banana-3-layer-decomposition` | 一張圖拆成 3–6 個圖層。**repo 未接** | 1K–8K | 每層 4.62／6.93／10.40／20.79 點 |
+| Nano Banana 3 摳物件 🆕 | `google_nano-banana-3-segment` | `google/nano-banana-3-segment` | 依名稱摳出 1–6 個物件，各回一張透明 PNG。**repo 未接** | 1K–8K | 每張 4.62／6.93／10.40／20.79 點 |
+| Nano Banana 3 放大 🆕 | `google_nano-banana-3-upscale` | `google/nano-banana-3-upscale` | 放大到 2K／4K／8K。**repo 未接** | 2K/4K/8K | 6.93／10.40／20.79 點 |
 | Nano Banana 2 | `google_nano-banana-2` | `google/nano-banana-2` ✔ | 文生圖、改圖（最多 14 張參考） | 1K/2K/4K | $0.014 / $0.070 |
 | Nano Banana 2 Lite | `google_nano-banana-2-lite` | `google/nano-banana-2-lite` | 文生圖、改圖 | 1K | $0.009 / $0.034 |
 | Nano Banana 2.1 | `google_nano-banana-2-1` | `google/nano-banana-2-1` | 文生圖、改圖（最多 10 張參考） | 4K | $0.009 / $0.034 |
@@ -60,14 +60,17 @@ python cloud/generate_image.py -b apipass --apipass-model google/nano-banana-2 -
 
 | 要做的事 | 先試 | 理由 |
 |---|---|---|
-| **保留構圖只改局部**（換天氣、換季節、修掉雜物） | GPT Image 2（改圖）、Nano Banana 2／2.1、Flux 3 Klein edit | 都支援參考圖改圖；Nano Banana 要先補 adapter 的 `image_input` |
-| **跟既有一批圖同畫風** | 用當初那批的同一個模型 | 例：The-Age-of-Exploration 155 張港口全景（油畫風）是 `gpt-image-2` 畫的 |
+| **保留構圖只改局部**（換天氣、換季節、修掉雜物） | Nano Banana 3（可加遮罩）、GPT Image 2.6 | 官方主打精準改單一物件；兩者參考圖欄位都已接好 |
+| **跟既有一批圖同畫風** | 用當初那批的同一個模型 | 例：The-Age-of-Exploration 155 張港口全景（油畫風）是 `gpt-image-2` 畫的。⚠️ OpenAI 公告 2027-02-10 停用 `gpt-image-2`，要補同畫風的圖得在那之前 |
 | **圖內文字、地圖標註、文件感 UI** | flux-pro-image-2、Qwen Image 2、Z-Image Turbo、GPT Image | 頁面標了「圖內文字」 |
 | **大量草稿、便宜試構圖** | GPT Image 2.5、Z-Image Turbo、Grok Imagine（$0.001 級） | 單價最低 |
-| **4K 成品** | Nano Banana 2／2.1、Flux 3 Klein、GPT Image 2.5 | 標了 4K |
+| **4K 成品** | Nano Banana 3、GPT Image 2.6 | 標了 4K |
+| **8K 成品** | Nano Banana 3 | 唯一標 8K 的；只輸出 JPEG |
+| **去背素材、遊戲圖示** | Nano Banana 3（`--opt background=transparent`） | 直接輸出透明 PNG |
+| **GIF、SVG** | GPT Image 2.6（`--opt output_format=gif`／`svg`） | 不能搭配參考圖 |
 | **生圖後清掉 AI 假簽名／假字** | apipass 去浮水印 | 專做這件事 |
 
-本機（免費、不外傳）的可商用選項仍見 `docs/LOCAL-MODELS.md`（klein-4B、Qwen-Image-2512；klein-9B 是非商用授權）。
+本機（免費、不外傳）的可商用選項仍見 `docs/LOCAL-MODELS.md`（FLUX 3 Klein 有營收條件；klein-4B、Qwen-Image-2512 是 Apache-2.0）。
 
 ## 金鑰
 

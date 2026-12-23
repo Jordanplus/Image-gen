@@ -3,7 +3,7 @@
 
     [Android PWA] --Tailscale/LAN--> [Mac Mini: FastAPI /generate]
       ├─ claude -p (訂閱) 看參考圖 + 寫 prompt(依選到的生圖模型調風格)  ← 免費(吃訂閱)，不可設 ANTHROPIC_API_KEY
-      └─ apipass_gen.generate_apipass(...) → apipass gpt-image-2.5 / nano-banana → 回圖
+      └─ apipass_gen.generate_apipass(...) → apipass gpt-image-2.6 / nano-banana-3 → 回圖
 
 跑（從 cloud/ 目錄）：
     pip install fastapi "uvicorn[standard]" python-multipart   # + 既有 pillow / python-dotenv
@@ -48,29 +48,27 @@ LOCAL_MODELS = {"local/flux3-klein"}  # 手機下拉用這個 value 走本地
 # ── 圖像模型 → 寫 prompt 時要對齊的目標 ────────────────────────────────────────
 # 不同家族吃的 prompt 風格不同，寫 prompt 的 system 指令要跟著手機上選到的模型走，
 # 否則選 nano-banana 卻拿到照 gpt-image 調的句子。(name, 風格提示)
-DEFAULT_IMAGE_MODEL = "openai/gpt-image-2.5-sunburst"
-# gpt-image-2.5 寫法取自 OpenAI Image prompting guide（2026-09）：場景→主體→細節→限制；圖內文字加引號；
+DEFAULT_IMAGE_MODEL = "openai/gpt-image-2.6-sunburst"
+# gpt-image-2.5 寫法（2.6 沿用，尚未查到 2.6 專屬的差異）取自 OpenAI Image prompting guide（2026-09）：場景→主體→細節→限制；圖內文字加引號；
 # 參考圖依序稱 image 1/2…並說明角色與要保留的部分。官方表示 Flare / Sunburst 用同一套寫法。
-_GPT25_STYLE = (
+_GPT_STYLE = (
     "Order the prompt as scene, subject, details, then constraints, and put any text that must "
     "appear in the image in quotes with its placement. When reference images are provided, call "
     "them image 1, image 2… in the order listed, state each one's role (subject, style, clothing or "
     "background) and name what must stay unchanged, such as face, identity and pose.")
 PROMPT_TARGETS = {
-    "openai/gpt-image-2.5-sunburst": ("gpt-image-2.5 Sunburst", _GPT25_STYLE),
-    "openai/gpt-image-2.5-flare": ("gpt-image-2.5 Flare", _GPT25_STYLE),
-    "openai/gpt-image-2": (
-        "gpt-image-2",
-        "It follows long literal instructions well, so be explicit about layout, "
-        "materials and any text that must appear in the image."),
+    "openai/gpt-image-2.6-sunburst": ("gpt-image-2.6 Sunburst", _GPT_STYLE),
+    "openai/gpt-image-2.6-flare": ("gpt-image-2.6 Flare", _GPT_STYLE),
+    "openai/gpt-image-2.5-sunburst": ("gpt-image-2.5 Sunburst", _GPT_STYLE),
+    "google/nano-banana-3": (
+        "Nano Banana 3 (gemini-nano-banana-3)",
+        "It reads prompts as natural language, so write flowing sentences describing "
+        "scene, lighting and camera instead of a keyword list. When editing reference images, "
+        "name the exact object to change and what must stay unchanged."),
     "google/nano-banana-pro": (
         "Nano Banana Pro (gemini-3-pro-image)",
         "It reads prompts as natural language, so write flowing sentences describing "
         "scene, lighting and camera instead of a keyword list."),
-    "google/nano-banana-2": (
-        "Nano Banana 2 (gemini-3.1-flash-image)",
-        "It reads prompts as natural language and is the fast tier, so keep to one "
-        "clearly described scene in plain sentences rather than a keyword list."),
     "local/flux3-klein": (
         "FLUX 3 Image Klein",
         "Write one complete caption of the finished picture: framing, subject, clothing, background, lighting. "
@@ -78,10 +76,12 @@ PROMPT_TARGETS = {
         "When reference images are provided, call them image 1, image 2... and explicitly state: "
         "'Keep the person\'s face, identity, facial features, skin tone, and hairstyle identical to the reference photo.'"),
 }
-# prompt 字數上限：2.5／FLUX 3 要寫參考圖角色與保留項，80 字太緊；其餘維持 80。
+# prompt 字數上限：GPT Image／Nano Banana 3／FLUX 3 要寫參考圖角色與保留項，80 字太緊；其餘維持 80。
 PROMPT_MAX_WORDS = {
+    "openai/gpt-image-2.6-sunburst": 120,
+    "openai/gpt-image-2.6-flare": 120,
     "openai/gpt-image-2.5-sunburst": 120,
-    "openai/gpt-image-2.5-flare": 120,
+    "google/nano-banana-3": 120,
     "local/flux3-klein": 120,
 }
 
@@ -173,7 +173,7 @@ def get_config():
                 "label": "本地 FLUX 3 Klein (32GB M5, 約 75 秒；有參考圖約 2 分)" if is_32gb else "本地 FLUX 3 Klein (24GB Mac mini, 未實測)"
             }
         ],
-        "default_model": "local/flux3-klein" if is_32gb else "openai/gpt-image-2.5-sunburst",
+        "default_model": "local/flux3-klein" if is_32gb else DEFAULT_IMAGE_MODEL,
         "default_resolution": "1K" if is_32gb else "",
     }
 
