@@ -63,7 +63,7 @@ python cloud/generate_image.py -p "a minimal anchor logo" -o logo.svg --opt outp
 
 | 功能 | 模型 | 每張點數 |
 |---|---|---|
-| 原生 8K（只輸出 JPEG） | Nano Banana 3 | 11.55 |
+| 8K（只輸出 JPEG；Google 未說明是直接生成還是放大） | Nano Banana 3 | 11.55 |
 | 透明背景、遮罩改圖、網路搜尋 | Nano Banana 3 | 7.39／11.09／24.86／74.85（1K／2K／4K／8K，一律走官方通道，比一般貴） |
 | GIF、SVG | GPT Image 2.6 | 18.5 |
 | 參考圖增加 | GPT Image 2.6 最多 16 張、Nano Banana 3 最多 14 張 | 不加價 |
@@ -130,6 +130,11 @@ apipass 路線只需 **標準庫 + Pillow + python-dotenv**（系統 python3 已
 >
 > 2026-12-23 以前 Nano Banana 系列的參考圖都送成 `images`，**當時的參考圖很可能沒有生效**。
 >
-> ⚠️ **尚未實測**（沒有花點數，只用本機假伺服器驗證欄位）：2.6 與 Nano Banana 3 實際出圖、`--opt` 各功能，
+> **已實測**（2026-12-23，GPT Image 2.6 Sunburst 文字生圖）：`-q 1K` 得到 1254×1254、約 18 秒；`-q 4K` 得到 4096×4096、約 48 秒，
+> 但放大到 100% 看，紙紋、刻度、繩索偏糊，細節不到 4K 水準。
+>
+> **出錯時**：`401 Invalid API key` 是舊金鑰已被 apipass 停用，到 apipass 後台重建；`403 error code: 1010` 是 Cloudflare 擋掉用戶端名稱，更新 `apipass_gen.py` 即可。
+>
+> ⚠️ **尚未實測**（只用本機假伺服器驗證欄位）：Nano Banana 3 出圖（8K 已送出測試，5 分鐘仍未完成）、`--opt` 各功能，
 > 以及本機參考圖能不能用：`-r 本機檔案` 會轉成 base64 送出，但 Nano Banana Pro 的模型頁寫明「要給上傳後的網址，不是檔案內容」，
 > 其他模型頁也都要求公開網址。**參考圖沒作用或被拒時，改用 `-r https://公開網址`**。

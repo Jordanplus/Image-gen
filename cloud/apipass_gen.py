@@ -73,12 +73,17 @@ def _key():
 def _req(path, body=None, method="GET"):
     url = API_BASE + path
     data = json.dumps(body).encode() if body is not None else None
-    headers = {"Authorization": f"Bearer {_key()}"}
+    # Cloudflare 會擋 urllib 預設的 User-Agent（HTTP 403，error code 1010），必須自訂
+    headers = {"Authorization": f"Bearer {_key()}", "User-Agent": "imagegen-client/1.0"}
     if data is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=90) as r:
-        return json.loads(r.read().decode())
+    try:
+        with urllib.request.urlopen(req, timeout=90) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:  # 把伺服器說的原因帶出來，不然只看得到狀態碼
+        e.msg = f"{e.msg}：{e.read().decode(errors='replace')[:300]}"
+        raise
 
 
 # recordInfo 會「原樣回吐輸入」於這些 key（含我們送進去的參考圖 base64）→ 找結果時必須跳過，
@@ -179,7 +184,7 @@ def _image_ref(p):
 
 def generate_apipass(prompt, output_filename, aspect_ratio="1:1", resolution=None,
                      quality=None, images=None, model=DEFAULT_MODEL, base64_output=False,
-                     poll=6, max_wait=300, log=print, options=None):
+                     poll=6, max_wait=600, log=print, options=None):
     """apipass 文生圖 / 圖生圖。成功回傳 output_filename，失敗回傳 None。
 
     resolution: None/"1K"/"2K"/"4K"/"8K"（8K 只有 nano-banana-3）→ apipass input.resolution。
@@ -306,7 +311,7 @@ def main():
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--base64", action="store_true")
     ap.add_argument("--poll", type=int, default=6)
-    ap.add_argument("--max-wait", type=int, default=300)
+    ap.add_argument("--max-wait", type=int, default=600)
     args = ap.parse_args()
 
     prompt = args.prompt

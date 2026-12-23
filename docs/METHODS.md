@@ -83,7 +83,7 @@ ComfyUI 核心 flux forward 新增 kwarg `timestep_zero_index`，`ComfyUI_PuLID_
 - 範本：`/tmp/roster_gen2.py`（free_mem unload + VAEDecodeTiled 全參 + fail-fast）。
 
 ## 附錄 D：8K 路線定案（2026-06-27）
-> **2026-12-23 更新**：Nano Banana 3 已支援原生 8K（`cloud/generate_image.py -b gemini -q 8K`，apipass 約 11.55 點，只輸出 JPEG），未實測。下面「雲端上限 4K」是當時的情況。
+> **2026-12-23 更新**：Nano Banana 3 已支援 8K（Google 未說明是直接生成還是放大；`cloud/generate_image.py -b gemini -q 8K`，apipass 約 11.55 點，只輸出 JPEG），未實測。下面「雲端上限 4K」是當時的情況。
 
 **雲端生 4K 基底 → 拉回本地 tile-upscale（SDXL img2img / ControlNet tile + `VAEDecodeTiled`）接到 8K**。雲端（GPT-image-2.5 / Nano Banana Pro）原生上限就是 4K，到不了 8K；純雲端分塊細化無共用 latent → 接縫/漂移、是幻想細節非真超解析、每塊一次計費，故**暫緩**。要 8K 時：cloud 出 4K（`-q 4K`）→ 進本地 tile-upscale。若日後仍要純雲端 8K，優先 GPT-image-2.5（有 `images.edit` + mask，控制度高於 NBP 提示詞驅動編輯）。
 
