@@ -4,7 +4,7 @@
 - `-b openai` → `gpt-image-2.6-sunburst`（`-m fast` → flare）；`-b gemini` → `nano-banana-3`；手機選單同步，快取 v12。
 - `apipass_gen.py` 改用 `MODEL_FIELDS` 對照表，修正 Nano Banana 參考圖送錯欄位；新增 `--opt`（透明背景、GIF、SVG、網路搜尋、遮罩）與 8K。
 - 修正 403：Cloudflare 擋 Python 預設的 `User-Agent`（error 1010），改送自訂名稱；錯誤訊息帶出伺服器原因；等待上限 300 → 600 秒。
-- 驗證：本機假 apipass 伺服器 14 項通過；GPT Image 2.6 的 1K、4K 文字生圖已實際出圖。**未實測**：Nano Banana 3 出圖（8K 已送出測試，5 分鐘仍未完成）、`--opt`、base64 參考圖是否被接受、`*-direct` 後端。
+- 驗證：本機假 apipass 伺服器 14 項通過；GPT Image 2.6 的 1K、4K 與 Nano Banana 3 的 8K（8192×8192，約 5 分鐘）文字生圖已實際出圖，8K 細節明顯優於 GPT 4K（各一張）。**未實測**：`--opt`、base64 參考圖是否被接受、`*-direct` 後端。
 - apipass 舊金鑰已停用；M5 已換新，Mac mini 的 `apipass.env` 待確認。
 - 期限：OpenAI 公告 `gpt-image-2` 於 2027-02-10 停用。
 
