@@ -4,7 +4,7 @@
 > 動機：避免重蹈覆轍——曾因 ① mflux **CLI 載不動 FLUX.2** ② 生圖腳本散落各 session 的
 > `/private/tmp/.../scratchpad`（會被清）而重複摸索半天才找回方法。
 > **規範：每次用 local model 做事 → 腳本放 `image-gen/recipes/`、用法更新此檔。**
-> Last updated: 2026-09-15（新增「商用／個人」兩組用途，mflux 升 0.19.1；立繪寫法探針、Z-Image-Turbo 4-bit、LoRA 外掛）
+> Last updated: 2026-12-23（FLUX 3 Klein 取代 klein-9B：修臉、旅遊合成、手機版、GUI 都已改接）；2026-09-15（新增「商用／個人」兩組用途，mflux 升 0.19.1；立繪寫法探針、Z-Image-Turbo 4-bit、LoRA 外掛）
 
 ---
 
@@ -13,6 +13,7 @@
 | 後端 | 位置 | 跑法 |
 |---|---|---|
 | **mflux**（MLX；FLUX/Qwen/z-image/Bonsai…） | venv `~/.local/share/uv/tools/mflux/` | python = `~/.local/share/uv/tools/mflux/bin/python`（→ cpython-3.12）；CLI = `~/.local/bin/mflux-generate` |
+| **mflux 0.25**（FLUX 3 專用，不動舊環境） | `.venv-mflux25/`（專案根目錄，不進版控） | `uv venv --python 3.12 .venv-mflux25 && uv pip install --python .venv-mflux25 mflux==0.25.0 'opencv-python>=4.14,<5'`。**OpenCV 要壓在 4.x**：5.x 拿掉 `CascadeClassifier`，修臉與旅遊合成會找不到臉 |
 | **ComfyUI**（SDXL/Juggernaut/Pony） | `~/claude/image-gen/ComfyUI/` | server + workflow JSON |
 | **MLX / face venv** | `~/claude/image-gen/.venv-mlx`、`.venv-face` | |
 | **HF model cache** | `~/.cache/huggingface/hub/` | |
@@ -33,7 +34,8 @@
 | **Juggernaut XL v9 Lightning** | ComfyUI | 創作免授權 | **現役寫實主模型**。皮膚紋理與毛孔細緻，配合 IP-Adapter plus-face / FaceDetailer 達成 100% 臉部還原與多姿勢一致性。 | ✅ **穩跑**（單張 70–100s；連續批次必須每張 unload model，長批次用 VAEDecodeTiled 防 OOM） | 🚀 **充裕順跑**（支援更大批次與更高解析） | `scripts/my_imagen_v2.py`<br>`workflows/workflow_api_face_fix.json` |
 | **FLUX.2-klein-4B** (`klein-4b`) | mflux | Apache-2.0 (✅商用) | **遊戲立繪主力**。6 步蒸餾版，每張 62 秒；年齡變化敏感（19→35 歲明顯變老）、無斑點、提示詞遵循佳。不吃負面提示詞。 | ✅ **推薦首選**（記憶體負擔極低，可用空間 >70%） | 🚀 **極速秒出** | `recipes/commercial/ab_character_cfg.py`<br>`recipes/commercial/portrait_style_probe.py` |
 | **FLUX.2-klein-base-4B** (`klein-base-4b`) | mflux | Apache-2.0 (✅商用) | 50 步非蒸餾版（需 CFG），偏手繪藝術風（painted 風格），年齡不易改動，單張較慢（約 16.6 分鐘）。 | ✅ **可跑**（但速度慢，本機權重已刪、未預抓） | 🚀 **充裕** | `recipes/local_models.py` |
-| **FLUX.2-klein-9B** (`klein-9b`) | mflux | FLUX NC v2.1 (❌個人) | **照片修圖／旅遊合成主力**。4–6 步蒸餾，真實照片感極高，多圖參考臉部替換與局部修復。支援掛載 LoRA / LoKr。 | ⚠️ **需降規使用**（尺寸限 768，必掛 `MemorySaver` 與 `--low-ram`；開 1024 或忘掛 MemorySaver 會直接被系統 kill） | ✅ **推薦配備**（可順跑 1024 解析度與 LoRA，免吃大量 swap） | `recipes/personal/retouch_face.py`<br>`recipes/personal/travel_with_me.py` |
+| **FLUX 3 Image Klein** (`flux3-klein`) | mflux ≥0.23 | FLUX Kommunity v1.0 (⚠️年營收 < US$5M 可商用) | **修圖／旅遊合成／手機版／GUI 主力**（2026-12-23 起）。16 步、支援 1–10 張參考圖。舊的 klein-9B LoRA 不相容。 | 未實測（權重 9.9GB） | ✅ **推薦**（生圖峰值約 11GB） | `recipes/personal/retouch_face.py`<br>`recipes/personal/travel_with_me.py`<br>`recipes/gui/app.py` |
+| **FLUX.2-klein-9B** (`klein-9b`) | mflux | FLUX NC v2.1 (❌個人) | **2026-12-23 起由 FLUX 3 Klein 取代，M5 權重已刪**。4–6 步蒸餾，真實照片感極高，多圖參考臉部替換與局部修復。支援掛載 LoRA / LoKr。 | ⚠️ **需降規使用**（尺寸限 768，必掛 `MemorySaver` 與 `--low-ram`；開 1024 或忘掛 MemorySaver 會直接被系統 kill） | ✅ **推薦配備**（可順跑 1024 解析度與 LoRA，免吃大量 swap） | `recipes/personal/retouch_face.py`<br>`recipes/personal/travel_with_me.py` |
 | **FLUX.1-schnell GGUF + PuLID** | ComfyUI | Apache-2.0 (✅商用) | FLUX 4 步出圖 + PuLID 臉部特徵鎖定。速度約 70–100s。 | ✅ **穩跑**（Q4+T5 量化約佔 12–14GB） | 🚀 **充裕** | `workflows/legacy/` / ComfyUI API |
 | **Z-Image-Turbo 官方版** (`z-image-turbo`) | mflux | Apache-2.0 (✅商用) | 9 步蒸餾，照片感強。但官方權重為 **F32（31GB）**。 | ❌ **不可用（必爆）**<br>載入後生到第 2 步即被系統因記憶體不足 SIGKILL 強制殺死。 | ⚠️ **需 32GB+**（吃滿記憶體） | `recipes/z_image_resident.py` |
 | **Z-Image-Turbo 4-bit** (`z-image-turbo-q4`) | mflux | 轉檔者標 Qwen (先歸個人) | 社群 4-bit 量化版（5.9GB），768×1152 每張約 173 秒，寫實感強。換 seed 姿勢與臉變化小，近拍需壓雀斑。 | ✅ **穩跑**（峰值僅 6.4GB，可用記憶體 >80%） | 🚀 **充裕** | `recipes/local_models.py` |
@@ -75,10 +77,11 @@
 
 > **規則：商用只准可商用授權的模型。** `recipes/local_models.py` 的 `require(key, "commercial")`
 > 遇到非商用授權會直接中止，商用腳本一律經過它。授權出處：各模型 Hugging Face 模型卡（2026-09-15 查）。
-> 一律用 mflux 的 python、從專案根目錄跑：`~/.local/share/uv/tools/mflux/bin/python recipes/...`；產出在 `outputs/`（不進版控）。
+> 從專案根目錄跑：FLUX 3 用 `.venv-mflux25/bin/python recipes/...`，其他沿用 `~/.local/share/uv/tools/mflux/bin/python recipes/...`；產出在 `outputs/`（不進版控）。
 
 | 模型 key | mflux 設定／HF repo | 授權 | 商用 | 蒸餾 | 用途 | 實抓大小 |
 |---|---|---|---|---|---|---|
+| `flux3-klein` | `flux3_image_klein`／mflux-community/flux-3-image-klein-mflux-q8 | FLUX Kommunity License v1.0 | ⚠️ 有條件（含關係企業年營收 < US$5,000,000；散布前要過濾或審圖） | 是 | **2026-12-23 起採用**。需 mflux ≥0.23，改用 `.venv-mflux25/bin/python` 跑。M5 32GB 實測 16 步：768×1152 約 58 秒、1376×768 約 77 秒、峰值 10.7GB。立繪、中式帆船明顯優於 klein-4b；提示詞裡的比喻會被畫成實物。參考圖編輯已接（`edit=True`＋`image_paths`），LoRA 未接 | 9.9GB |
 | `klein-4b` | `flux2_klein_4b`／black-forest-labs/FLUX.2-klein-4B | Apache-2.0 | ✅ | 是 | 立繪主力、快速草稿、參考圖編輯 | 15GB |
 | `klein-base-4b` | `flux2_klein_base_4b`／black-forest-labs/FLUX.2-klein-base-4B | Apache-2.0 | ✅ | 否 | 官方設定下偏繪畫風、服裝照 prompt，但年齡幾乎改不動、一張 16.6 分；可留給要繪畫感的少量主視覺、LoRA 訓練。**2026-09-16 本機權重已刪、也不再預抓**，要用會重新下載 | 15GB |
 | `z-image` | `z_image`／Tongyi-MAI/Z-Image | Apache-2.0 | ✅ | 否 | 官方設定下雜訊消失，但服裝偏離 prompt、一張約 31 分；不建議用在立繪。**2026-09-16 本機權重已刪、也不再預抓**，要用會重新下載 | 19GB |
@@ -86,7 +89,7 @@
 | `z-image-turbo-q4` | `z_image_turbo`／filipstrand/Z-Image-Turbo-mflux-4bit | 轉檔者標 Tongyi Qianwen License（與官方標籤不一致） | ❌（先歸個人） | 是 | 寫實照片感強；768×1152 每張約 173 秒、峰值 6.4GB；換 seed 臉和姿勢幾乎不變；近拍容易出現雀斑（要靠 `--skin beauty` 壓）。**2026-09-16 本機權重已刪** | 5.9GB |
 | `qwen-image-2512` | `qwen_image`／mlx-community/Qwen-Image-2512-4bit | Apache-2.0 | ✅ | 否 | 6 月場景圖用；立繪測試時記憶體吃緊、每步 83 秒而中止。**2026-09-16 本機權重已刪**，`recipes/gen_photo_v2.py` 等 6 支場景圖腳本再跑會重新下載（約 37 分） | 24GB |
 | `seedvr2-3b` | `seedvr2_3b`／numz/SeedVR2_comfyUI | Apache-2.0 | ✅ | — | 放大（兩組共用） | 6.8GB |
-| `klein-9b` | `flux2_klein_9b`／black-forest-labs/FLUX.2-klein-9B | FLUX Non-Commercial License v2.1 | ❌ | 是 | 個人：修照片、把自己放進旅遊圖 | 約 32GB |
+| `klein-9b` | `flux2_klein_9b`／black-forest-labs/FLUX.2-klein-9B | FLUX Non-Commercial License v2.1 | ❌ | 是 | 2026-12-23 起由 `flux3-klein` 取代，**M5 權重已刪**（連同無審查文字編碼器共 69.3GB），用到會重新下載 | 52.9GB |
 
 「蒸餾」＝把提示詞引導強度固定進模型換取少步數，代價是**不跑負面提示詞**。
 原本推測遊戲立繪的「斑點壓不掉、改年齡數字沒反應」與此有關（The-Age-of-Exploration `tools/art-pipeline/FLUX2-KLEIN-PROMPT-LESSONS.md` §3、§4），
@@ -100,8 +103,20 @@
 | `recipes/prefetch_models.py --set commercial\|personal\|all` | 共用 | 預抓並逐一生小圖驗證（新機器照這支建） |
 | `recipes/commercial/ab_character_cfg.py` | 商用 | 蒸餾 vs 非蒸餾＋負面提示詞的角色立繪對照（斑點、年齡數字、速度），輸出 360px 對照表＋`results.json` |
 | `recipes/commercial/portrait_style_probe.py` | 商用（`--use personal` 可個人） | 同一角色多種寫法 × 多種膚質 × 多顆 seed 對照；`--model`、`--lora 路徑或 org/repo:檔名`（LoRA／LoKr）、`--low-ram`、`--skin`（clean／fair／porcelain／beauty／natural，商用預設 clean、個人預設 fair）；預設寫實照片風（`--painted` 才用繪畫句）；不進版控的本機寫法放 `portrait_variants_local.py` |
+| `recipes/gui/app.py`（`make gui`） | 個人 | 本機網頁介面；固定用一位虛構人物（`recipes/gui/make_character.py` 產生，放 `refs/gui_character/`），選項在 `recipes/gui/presets.py`，放大用 SeedVR2 |
 | `recipes/personal/retouch_face.py` | 個人 | 真實照片臉部瑕疵：找臉 → 裁切 → klein 編輯 → 高解析時 SeedVR2 放大回去 → 羽化貼回；臉以外像素不動 |
 | `recipes/personal/travel_with_me.py` | 個人 | 1–3 張臉部照片當參考，把自己放進旅遊場景 |
+
+### 已實測（MacBook Pro M5 32GB，FLUX 3 Klein 16 步，2026-12-23，全部用虛構人物）
+- 修臉（1024 編輯）：1024 照片 159 秒；2400 照片 182 秒（含 SeedVR2 放大 19 秒，不含首次下載 6.8GB）。
+  預設 `--strength 0.7` 會讓明顯的痘痘只變淡；設 1 時臉頰乾淨，但額頭與臉緣因遮罩羽化仍有淡痕。
+- 旅遊合成（3 張參考、832×1216）：239 秒。會照搬參考照的頭巾，外套上多畫了一個亂碼商標。
+- 手機版（1024×1024）：純文字 70–73 秒、1 張參考圖 161 秒。
+- GUI（768×1152）：純文字 59 秒、3 張 768 參考圖約 230 秒；改用 2 張 540 的臉部參考圖後約 106 秒；SeedVR2 放大到 1536×2304 約 28 秒。
+  「半身」取景仍可能畫成全身，姿勢的視線方向也常不照做
+- **參考圖的衣服會被帶進成品**：參考圖穿灰 T 恤時，漢服被畫成灰圓領。參考圖要裁到只剩臉和頭髮。
+- **同背景的正面照當參考時不會轉頭**：三種寫法要求側面都照抄正面；換場景時臉也偏向正面看鏡頭。
+- 不要兩個模型同時跑：修臉放大與另一個生圖重疊時 swap 用到 11GB，單獨跑沒有增加。
 
 ### 已實測（Mac mini M4 24GB，mflux 0.19.1）
 - klein-4B：512² 4 步 21 秒；768×1152 6 步 62 秒。
@@ -160,17 +175,16 @@
   修圖遮罩比例依正面近距離自拍校正（寬 0.42、高 0.50、中心下移 0.04，原本 0.50×0.62 會蓋到耳朵、頭髮、脖子）；非正面照先 `--dry-run` 看遮罩。
 - **旅遊合成的參考照片會自動裁臉**（`--ref-size` 預設 768，`--no-face-crop` 關閉）：手機原圖整張當參考大多是背景與衣服，mflux 會以約 1MP 編碼，負擔大。
 
-### 在 MacBook Pro（M5 32GB）建同一套
-1. `uv tool install mflux`（已裝則 `uv tool upgrade mflux`），確認版本 0.19.1。
-2. HF 金鑰放 `~/claude_prjs/Higgingface.env`（或 `export HF_TOKEN_FILE=<路徑>`），並在 HF 網頁確認已同意 klein-9B 授權。
-3. 專案根目錄跑 `~/.local/share/uv/tools/mflux/bin/python recipes/prefetch_models.py --set all`（約 90GB，每個模型都會生一張小圖驗證）。
-4. 32GB 放 klein-9B 應不太需要 swap，速度應比 Mac mini 快（未實測）。
+### 建新機器
+1. 照上方「環境」表建 `.venv-mflux25`（FLUX 3 不需要 HF 金鑰）。
+2. `.venv-mflux25/bin/python recipes/prefetch_models.py --set personal`，每個模型都會生一張小圖驗證。
+3. 要用 GUI 再跑 `.venv-mflux25/bin/python recipes/gui/make_character.py`。
 
 ---
 
 ## 生圖 Models
 
-### ⭐ FLUX.2-klein-9B —— 寫實攝影主力
+### FLUX.2-klein-9B —— 舊寫實主力（2026-12-23 由 FLUX 3 Klein 取代，M5 權重已刪）
 - **用途**：紀實攝影風（55 探險地、自然/建築/場景、裝飾物）。蒸餾 6 步、電影感真實照片。
 - **HF**：`black-forest-labs/FLUX.2-klein-9B`（diffusers 結構；**只有一個 text_encoder，無 text_encoder_2**）
 - **⚠️ CLI 載不動本機 cache（別浪費時間試）**：

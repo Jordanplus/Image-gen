@@ -66,27 +66,18 @@
 </header>
 <main>
   <form class="panel" id="form">
-    <label>寫法</label>
-    <select id="variant"></select>
-
-    <label>模型</label>
-    <select id="model_id"></select>
+    <label>造型與場景</label>
+    <select id="outfit"></select>
 
     <div class="row">
-      <div><label>膚色調性 <span style="color:#8ab4f8; font-size:11px; font-weight:normal;">（可覆蓋參考圖泛黃）</span></label><select id="skin"></select></div>
-      <div><label>身材比例 <span style="color:#8ab4f8; font-size:11px; font-weight:normal;">（頭身腿黃金比）</span></label><select id="proportion"></select></div>
-    </div>
-    <div class="row">
-      <div><label>胸型</label><select id="bust"></select></div>
-      <div><label>長相／髮型</label><select id="face"></select></div>
-    </div>
-    <div class="row">
+      <div><label>光線</label><select id="light"></select></div>
       <div><label>取景</label><select id="framing"></select></div>
-      <div><label>尺寸</label><select id="size"></select></div>
     </div>
-    <div class="note" style="margin-top:-2px; margin-bottom:8px;">尺寸決定畫布長寬；全身／七分／半身或特寫請選「取景」。</div>
+    <label>尺寸</label>
+    <select id="size"></select>
+    <div class="note" style="margin-bottom:8px;">尺寸決定畫布長寬；要全身或半身請選「取景」。</div>
 
-    <label>姿勢（可複選；不勾＝原本站姿）</label>
+    <label>姿勢（可複選；不勾＝自然站姿）</label>
     <div id="poses" class="checks"></div>
 
     <div class="row">
@@ -95,53 +86,22 @@
     </div>
     <div class="note" id="planNote"></div>
 
-    <label>參考圖（極致鎖臉，支援 1～3 張互補視角）</label>
+    <label>人物</label>
     <div style="background:#111; border:1px solid #333; border-radius:6px; padding:10px 12px; margin-bottom:8px;">
-      <div style="display:flex; flex-direction:column; gap:7px; font-size:13px;">
-        <label style="margin:0; display:flex; align-items:center; gap:6px; cursor:pointer; color:#8ab4f8; font-weight:600;">
-          <input type="radio" name="ref_mode" value="preset_combo" checked>
-          ★ 蘇菲·瑪索 (Sophie Marceau) 經典 3 圖鎖臉（ref-03 正面基準 ＋ ref-01 側顏 ＋ ref-04）
-        </label>
-        <label style="margin:0; display:flex; align-items:center; gap:6px; cursor:pointer;">
-          <input type="radio" name="ref_mode" value="custom_preset">
-          自選 reference/ 圖庫（勾選 1～3 張）
-        </label>
-        <label style="margin:0; display:flex; align-items:center; gap:6px; cursor:pointer;">
-          <input type="radio" name="ref_mode" value="upload">
-          自行上傳照片（可多選 1～3 張）
-        </label>
-        <label style="margin:0; display:flex; align-items:center; gap:6px; cursor:pointer; color:#888;">
-          <input type="radio" name="ref_mode" value="none">
-          不使用參考圖（純文字提示詞）
-        </label>
-      </div>
-
-      <!-- 自選 reference/ 圖庫勾選清單 -->
-      <div id="customPresetArea" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid #222;">
-        <div style="font-size:12px; color:#aaa; margin-bottom:6px;">請勾選 1～3 張（以正面為準搭配側顏）：</div>
-        <div id="presetChecks" style="display:grid; grid-template-columns:repeat(2, 1fr); gap:5px; max-height:160px; overflow-y:auto; font-size:12px;"></div>
-      </div>
-
-      <!-- 上傳區 -->
-      <div id="uploadArea" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid #222;">
-        <input type="file" id="refUpload" accept="image/*" multiple style="font-size:12px;">
-        <div class="note">提示：按住 Command 或 Shift 可多選最多 3 張圖片。</div>
-      </div>
-
-      <!-- 預覽縮圖區 -->
-      <div id="refPrevContainer" style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;"></div>
-      <div id="refLockBadge" style="font-size:12px; color:#4ade80; margin-top:6px; font-weight:500;">
-        🔒 已啟用極致鎖臉：3 張參考特徵（正面主基準 ＋ 側顏 ＋ 視角）· 1024px 高清裁臉
-      </div>
+      <label style="margin:0; display:flex; align-items:center; gap:6px; cursor:pointer;">
+        <input type="checkbox" id="useCharacter" checked> 用虛構人物的參考圖維持同一張臉
+      </label>
+      <div id="charPrev" style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;"></div>
+      <div class="note" id="charNote"></div>
     </div>
     <div style="display:flex; justify-content:space-between; align-items:baseline; margin: 14px 0 4px;">
-      <label style="margin:0; font-weight:600; color:#eee;">實際送出的 Prompt（可自由編輯無審查詞）</label>
+      <label style="margin:0; font-weight:600; color:#eee;">實際送出的 Prompt（可編輯）</label>
       <label style="margin:0; font-size:12px; color:#8ab4f8; display:flex; align-items:center; gap:4px; cursor:pointer; font-weight:500;">
         <input type="checkbox" id="customPromptLock"> 鎖定自訂內容（不被選單覆蓋）
       </label>
     </div>
-    <textarea id="prompt" placeholder="可直接編輯或輸入任何無審查 Prompt（例如 topless, nude fine art, sensual lingerie, sheer silk...）"></textarea>
-    <div class="note" style="color:#aaa;">🔥 無審查已啟用：可直接在此輸入或修改任何大膽寫真/人體關鍵詞；若有選取上方參考圖，系統會自動在送出時保持臉部鎖定！</div>
+    <textarea id="prompt" placeholder="用英文描述完整畫面：人物、服裝、姿勢、場景、光線"></textarea>
+    <div class="note">寫實際看得到的東西，不要用比喻：FLUX 3 會把比喻畫成實物。</div>
 
     <button type="submit" id="go">生成</button>
   </form>
@@ -166,89 +126,26 @@
 <script>
 const $ = id => document.getElementById(id);
 const BUILD = '__BUILD__';  // 由後端塞入 index.html 的修改時間，用來偵測瀏覽器拿到舊版頁面
-let currentRefMode = 'preset_combo';
-let presetRefsList = [];
-let uploadRefsData = [];
-
 function fill(sel, items, key = 'key', label = 'label') {
   sel.innerHTML = items.map(i => typeof i === 'string'
     ? `<option value="${i}">${i}</option>`
     : `<option value="${i[key]}">${i[label]}</option>`).join('');
 }
 
-function getSelectedRefs() {
-  if (currentRefMode === 'preset_combo') {
-    return ['reference/ref-03.jpeg', 'reference/ref-01.jpg', 'reference/ref-04.jpeg'];
-  }
-  if (currentRefMode === 'custom_preset') {
-    return [...document.querySelectorAll('#presetChecks input:checked')].map(i => i.value);
-  }
-  if (currentRefMode === 'upload') {
-    return uploadRefsData;
-  }
-  return [];
-}
-
-function updateRefPreview() {
-  const refs = getSelectedRefs();
-  const container = $('refPrevContainer');
-  container.innerHTML = '';
-  if (refs.length === 0) {
-    $('refLockBadge').style.display = 'none';
-    syncRef();
-    refreshPrompt();
-    return;
-  }
-
-  refs.forEach((r, idx) => {
-    const card = document.createElement('div');
-    card.style.cssText = 'position:relative; width:80px; height:80px; border-radius:6px; overflow:hidden; border:1px solid #3b7dd8; background:#222; box-shadow:0 2px 5px rgba(0,0,0,0.5);';
-    const img = document.createElement('img');
-    img.src = r.startsWith('data:') ? r : ('/' + r);
-    img.style.cssText = 'width:100%; height:100%; object-fit:cover; display:block;';
-    const tag = document.createElement('span');
-    tag.style.cssText = 'position:absolute; bottom:0; left:0; right:0; background:rgba(0,0,0,0.8); color:#8ab4f8; font-size:10px; text-align:center; padding:1px 2px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; font-weight:500;';
-    const name = r.startsWith('data:') ? `上傳 ${idx+1}` : r.split('/').pop();
-    tag.textContent = name.includes('ref-03') ? '★正面基準' : (name.includes('ref-01') ? '側顏立體' : (name.includes('ref-04') ? '3/4視角' : name));
-    card.appendChild(img);
-    card.appendChild(tag);
-    container.appendChild(card);
-  });
-
-  $('refLockBadge').style.display = 'block';
-  $('refLockBadge').textContent = `🔒 已鎖定 ${refs.length} 張特徵 · 1024px 高清裁臉鎖定`;
-  syncRef();
-  refreshPrompt();
-}
-
 async function loadOptions() {
   const o = await (await fetch('/api/options')).json();
-  if (o.hardware) {
-    $('hw').textContent = (o.hardware.is_32gb ? '💻 ' : '🖥️ ') + o.hardware.machine + ' · ' + o.hardware.mode;
-  }
-  fill($('variant'), o.variants);
-  fill($('model_id'), o.models, 'id');
-  fill($('skin'), o.skins);
-  fill($('bust'), o.busts);
-  fill($('face'), o.faces);
-  fill($('proportion'), o.proportions);
-  if (o.default_proportion) $('proportion').value = o.default_proportion;
+  $('hw').textContent = o.hardware;
+  fill($('outfit'), o.outfits);
+  fill($('light'), o.lights);
   fill($('framing'), o.framings);
   fill($('size'), o.sizes);
-  if (o.hardware && o.hardware.default_size) {
-    $('size').value = o.hardware.default_size;
-  }
-  $('poses').innerHTML = o.poses.map(p =>
-    `<label><input type="checkbox" value="${p.key}"${p.key === 'default' ? ' checked' : ''}>${p.label}</label>`).join('');
-  $('skin').value = o.default_skin;
-
-  if (o.preset_refs && o.preset_refs.length) {
-    presetRefsList = o.preset_refs;
-    $('presetChecks').innerHTML = o.preset_refs.map(p =>
-      `<label><input type="checkbox" value="${p.path}"${p.default_selected ? ' checked' : ''}>${p.label}</label>`).join('');
-  }
-
-  updateRefPreview();
+  $('poses').innerHTML = o.poses.map((p, i) =>
+    `<label><input type="checkbox" value="${p.key}"${i === 0 ? ' checked' : ''}>${p.label}</label>`).join('');
+  $('charPrev').innerHTML = o.character.map(u =>
+    `<img src="${u}" alt="虛構人物" style="width:80px; height:80px; object-fit:cover; border-radius:6px;">`).join('');
+  $('charNote').textContent = o.character.length
+    ? '這位是 AI 生成的虛構成年人物，不是真人。'
+    : '還沒有參考圖，會改用文字描述。產生方式：.venv-mflux25/bin/python recipes/gui/make_character.py';
   updatePlan();
   refreshPrompt();
 }
@@ -260,27 +157,18 @@ function updatePlan() {
   $('planNote').textContent = `這次會生 ${n} 張（${Math.max(1, selectedPoses().length)} 種姿勢 × ${Number($('count').value || 1)} 張）`;
 }
 
+const settings = () => ({ outfit: $('outfit').value, light: $('light').value, framing: $('framing').value,
+                          size: $('size').value, poses: selectedPoses(), use_character: $('useCharacter').checked });
+
 async function refreshPrompt() {
-  if ($('customPromptLock') && $('customPromptLock').checked) return;
-  const refs = getSelectedRefs();
-  const count = refs.length;
+  if ($('customPromptLock').checked) return;
   const r = await fetch('/api/prompt', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ variant: $('variant').value, skin: $('skin').value, bust: $('bust').value,
-                           proportion: $('proportion').value,
-                           face: $('face').value, pose: selectedPoses()[0] || 'default',
-                           framing: $('framing').value, has_ref: count > 0, ref_count: count })
-  });
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings()) });
   const d = await r.json();
   $('prompt').value = d.prompt || d.error || '';
 }
 
-['variant', 'skin', 'bust', 'face', 'proportion', 'framing'].forEach(id => $(id).addEventListener('change', () => {
-  if ($('variant').value.includes('自訂')) {
-    $('customPromptLock').checked = true;
-  }
-  refreshPrompt();
-}));
+['outfit', 'light', 'framing', 'useCharacter'].forEach(id => $(id).addEventListener('change', refreshPrompt));
 $('poses').addEventListener('change', () => { updatePlan(); refreshPrompt(); });
 $('count').addEventListener('input', updatePlan);
 
@@ -291,46 +179,14 @@ $('customPromptLock').addEventListener('change', () => {
   if (!$('customPromptLock').checked) refreshPrompt();
 });
 
-function syncRef() {
-  // 保持膚色選單永遠可用：即使鎖臉參考圖，也能自由指定冷白皮／粉白／自然白等覆蓋老照片泛黃
-  $('skin').disabled = false;
-}
-
-document.querySelectorAll('input[name="ref_mode"]').forEach(radio => {
-  radio.addEventListener('change', e => {
-    currentRefMode = e.target.value;
-    $('customPresetArea').style.display = (currentRefMode === 'custom_preset') ? 'block' : 'none';
-    $('uploadArea').style.display = (currentRefMode === 'upload') ? 'block' : 'none';
-    updateRefPreview();
-  });
-});
-
-$('presetChecks').addEventListener('change', () => {
-  if (currentRefMode === 'custom_preset') updateRefPreview();
-});
-
-$('refUpload').addEventListener('change', async e => {
-  const files = [...e.target.files].slice(0, 3);
-  uploadRefsData = [];
-  for (const f of files) {
-    const d = await new Promise(res => {
-      const fr = new FileReader();
-      fr.onload = () => res(fr.result);
-      fr.readAsDataURL(f);
-    });
-    uploadRefsData.push(d);
-  }
-  updateRefPreview();
-});
-
 let lastGrid = '';
 function renderGrid(results, running) {
   const html = (results || []).map(r => `
     <div><img src="${r.url}" loading="lazy" title="點圖看原尺寸">
-      <div class="cap">seed ${r.seed}・${r.seconds}秒・${r.pose_label ? r.pose_label + '・' : ''}${r.variant}</div>
+      <div class="cap">seed ${r.seed}・${r.seconds}秒・${r.pose_label ? r.pose_label + '・' : ''}${r.outfit}</div>
       ${r.up_url
         ? `<a class="up" href="${r.up_url}" target="_blank">已放大 ${r.up_size} ↗</a>`
-        : `<button type="button" class="up" data-path="${r.path}"${running ? ' disabled' : ''}>🔍 SUPIR 放大 (2x)</button>`}
+        : `<button type="button" class="up" data-path="${r.path}"${running ? ' disabled' : ''}>🔍 放大 2 倍</button>`}
     </div>`).join('');
   if (html !== lastGrid) { lastGrid = html; $('grid').innerHTML = html; }
 }
@@ -341,7 +197,7 @@ $('grid').addEventListener('click', async e => {
   const btn = e.target.closest('button.up');
   if (!btn) return;
   btn.disabled = true;
-  btn.textContent = 'SUPIR 放大中…';
+  btn.textContent = '放大中…';
   const r = await fetch('/api/upscale', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                           body: JSON.stringify({ path: btn.dataset.path }) });
   const d = await r.json();
@@ -354,13 +210,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') $('light').h
 $('form').addEventListener('submit', async e => {
   e.preventDefault();
   $('go').disabled = true;
-  const isCustom = $('customPromptLock').checked || $('variant').value.includes('自訂');
-  const body = { variant: $('variant').value, model_id: $('model_id').value, skin: $('skin').value,
-                 bust: $('bust').value, face: $('face').value, proportion: $('proportion').value,
-                 poses: selectedPoses(),
-                 framing: $('framing').value, size: $('size').value,
-                 count: Number($('count').value), seeds: $('seeds').value, refs: getSelectedRefs(),
-                 custom_prompt: isCustom ? $('prompt').value : null };
+  const body = { ...settings(), count: Number($('count').value), seeds: $('seeds').value,
+                 custom_prompt: $('customPromptLock').checked ? $('prompt').value : null };
   const r = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                            body: JSON.stringify(body) });
   const d = await r.json();

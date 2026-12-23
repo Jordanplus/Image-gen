@@ -67,8 +67,7 @@
           <option value="openai/gpt-image-2">gpt-image-2 · 舊版備援</option>
           <option value="google/nano-banana-pro">nano-banana-pro</option>
           <option value="google/nano-banana-2">nano-banana-2</option>
-          <option value="local/flux2-klein-9b-uncensored">本地 9B · 4-bit 無審查 (24GB Mac mini, ~90秒)</option>
-          <option value="local/flux2-klein-9b">本地 9B · 4-bit 寫實 (24GB Mac mini, ~90秒)</option>
+          <option value="local/flux3-klein">本地 FLUX 3 Klein</option>
         </select>
       </div>
       <div>
@@ -158,11 +157,6 @@ $('files').addEventListener('change', () => {
   });
 });
 $('writep').addEventListener('change', () => { $('pmodel').disabled = !$('writep').checked; });
-$('model').addEventListener('change', () => {
-  if ($('model').value.includes('uncensored')) {
-    $('pmodel').value = 'ollama/qwen3.8';
-  }
-});
 
 async function readNdjson(response, onEvent) {
   const reader = response.body.getReader();
@@ -279,11 +273,10 @@ $('go').addEventListener('click', async () => {
     headers: { 'X-App-Token': localStorage.getItem('app_token') || '' } });
 
   // 跳動的階段訊息 + 秒數（就算串流被緩衝，計時器照跳，不會像當機）
-  const isLocal = $('model').value.startsWith('local/');   // 本地 9B vs apipass → 文案不同
-  const isUncensored = $('model').value.includes('uncensored');
+  const isLocal = $('model').value.startsWith('local/');   // 本地 FLUX 3 vs apipass → 文案不同
   const isOllamaPrompt = $('pmodel').value.startsWith('ollama');
   const promptLabel = isOllamaPrompt ? 'Qwen 3.8 本地無審查擴寫中（即時釋放顯存）…' : 'Claude 正在寫 prompt…';
-  const genMsg = isLocal ? ('🎨 本地 9B' + (isUncensored ? '（無審查）' : '') + ' 生圖中…（' + (window.__hostConfig && window.__hostConfig.is_32gb ? '32GB M5 原生 ~40秒' : '24GB Mac mini ~90秒') + '）')
+  const genMsg = isLocal ? '🎨 本地 FLUX 3 生圖中…（32GB M5 約 75 秒，有參考圖約 2 分）'
                          : '🎨 生圖中…（apipass，通常還要 20–50 秒）';
   const t0 = Date.now();
   let stageMsg = $('writep').checked ? ('✍️ ' + promptLabel) : genMsg;
@@ -304,7 +297,7 @@ $('go').addEventListener('click', async () => {
     } else if (ev.stage === 'generating') {
       stageMsg = genMsg;
     } else if (ev.stage === 'progress') {
-      stageMsg = (isLocal ? '🎨 本地 9B 生圖中…（已跑 ' : '🎨 生圖中…（apipass 處理中，伺服器已等 ')
+      stageMsg = (isLocal ? '🎨 本地 FLUX 3 生圖中…（已跑 ' : '🎨 生圖中…（apipass 處理中，伺服器已等 ')
                + (ev.waited || 0) + ' 秒）';
     } else if (ev.stage === 'done') {
       stop();

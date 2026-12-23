@@ -2,11 +2,11 @@
 """依用途預抓並驗證本地模型（兩台 Mac 通用）：每個模型載入後生一張小圖（SeedVR2 則放大一張），確認真的能用。
 
 用途組（清單與授權見 local_models.py）：
-  commercial：klein-4b、klein-base-4b、z-image、seedvr2-3b（全部可商用）
-  personal  ：klein-9b、klein-4b、seedvr2-3b（klein-9b 為非商用授權，需 HF 金鑰且已在網頁同意授權）
+  commercial：klein-4b、seedvr2-3b（全部可商用）
+  personal  ：flux3-klein、klein-4b、seedvr2-3b（2026-12-23 起 flux3-klein 取代 klein-9b）
 
 跑（專案根目錄）：
-  ~/.local/share/uv/tools/mflux/bin/python recipes/prefetch_models.py --set commercial|personal|all [--dry-run]
+  .venv-mflux25/bin/python recipes/prefetch_models.py --set commercial|personal|all [--dry-run]
 下載走 HTTPS（HF_HUB_DISABLE_XET=1）；金鑰讀 HF_TOKEN 或 HF_TOKEN_FILE（預設 ~/claude_prjs/Higgingface.env）。
 """
 import argparse
@@ -20,7 +20,7 @@ import local_models as lm  # noqa: E402
 SETS = {
     # 2026-09-16 依使用者要求精簡：z-image 系列與 klein-base-4b 都太慢、立繪不採用，本機權重已刪，也不再預抓。
     "commercial": ["klein-4b", "seedvr2-3b"],
-    "personal": ["klein-9b", "klein-4b", "seedvr2-3b"],
+    "personal": ["flux3-klein", "klein-4b", "seedvr2-3b"],
 }
 OUT = Path("outputs/prefetch_check")
 

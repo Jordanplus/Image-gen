@@ -10,6 +10,7 @@
 import gc
 import os
 import re
+from contextlib import contextmanager
 from pathlib import Path
 
 USES = ("commercial", "personal")
@@ -26,6 +27,13 @@ def total_ram_gb():
 
 
 MODELS = {
+    "flux3-klein": dict(
+        kind="flux3", config="flux3_image_klein", repo="mflux-community/flux-3-image-klein-mflux-q8",
+        license="FLUX Kommunity License v1.0（本人＋關係企業年營收 < US$5,000,000 才可商用）", commercial=True,
+        distilled=True, prequantized=True,
+        defaults=dict(steps=16),
+        note="2026-12-23 使用者決定採用。需 mflux ≥0.23（用 .venv-mflux25/bin/python 跑）。商用條件：散布前過濾或人工審圖、"
+             "法律要求時標示 AI 生成、產出不可拿去改進類似的 AI 模型。提示詞裡的比喻會被畫成實物"),
     "klein-9b": dict(
         kind="flux2", config="flux2_klein_9b", repo="black-forest-labs/FLUX.2-klein-9B",
         license="FLUX Non-Commercial License v2.1", commercial=False, distilled=True,
@@ -223,7 +231,7 @@ def _register_memory_saver(model, *, low_ram, single_run):
 
 def load(key, use, quantize=None, edit=False, low_ram=False, single_run=False,
          lora_paths=None, lora_scales=None, text_encoder_path=None):
-    """依用途把關後載入模型。edit=True 載 FLUX.2 的參考圖編輯版；low_ram／single_run 見 _register_memory_saver。
+    """依用途把關後載入模型。edit=True 載 FLUX.2／FLUX 3 的參考圖編輯版；low_ram／single_run 見 _register_memory_saver。
     lora_paths：本機檔案或 mflux 認得的 HF 路徑 org/repo:檔名（FLUX.2 支援一般 LoRA 與 LyCORIS LoKr）；接 FLUX.2 與 Z-Image。
     text_encoder_path：自訂或無審查 Text Encoder（本機 safetensors 或 HF repo）。
     32GB 機器預設採 quantize=8（完全消除 4-bit 引起的色塊與眼周微變形），24GB 機器預設 4-bit。"""
@@ -232,6 +240,8 @@ def load(key, use, quantize=None, edit=False, low_ram=False, single_run=False,
     if quantize is None:
         quantize = 8 if total_ram_gb() >= 30 else 4
     from mflux.models.common.config import ModelConfig
+    if not hasattr(ModelConfig, m["config"]):
+        raise SystemExit(f"✗ 這版 mflux 不支援 {key}；請改用 .venv-mflux25/bin/python 跑")
     cfg = getattr(ModelConfig, m["config"])()
     if lora_paths and m["kind"] not in ("flux2", "z_image"):
         raise SystemExit(f"✗ {key} 這裡還沒接 LoRA（目前只接 FLUX.2、Z-Image）")
@@ -264,6 +274,9 @@ def load(key, use, quantize=None, edit=False, low_ram=False, single_run=False,
         else:
             model = _with_negative(cls)(
                 quantize=quantize, model_config=cfg, lora_paths=lora_paths, lora_scales=lora_scales)
+    elif m["kind"] == "flux3":
+        from mflux.models.flux3.variants import Flux3Klein, Flux3KleinEdit
+        model = (Flux3KleinEdit if edit else Flux3Klein)(model_path=m["repo"], model_config=cfg)
     elif edit:
         raise SystemExit(f"✗ {key} 不支援參考圖編輯")
     elif m["kind"] == "z_image":
@@ -285,6 +298,34 @@ def load(key, use, quantize=None, edit=False, low_ram=False, single_run=False,
     return model
 
 
+@contextmanager
+def _step_progress(model, step_callback):
+    """生成期間把每一步回報給 step_callback(目前步數, 總步數, 文字)，結束後把掛上的 callback 拿掉。"""
+    if not step_callback or not hasattr(model, "callbacks"):
+        yield
+        return
+
+    class _StepProgressCallback:
+        def call_before_loop(self, seed, prompt, latents, config, **kwargs):
+            step_callback(0, config.num_inference_steps, "開始降噪…")
+
+        def call_in_loop(self, t, seed, prompt, latents, config, **kwargs):
+            step_callback(t + 1, config.num_inference_steps, f"降噪中（第 {t + 1}/{config.num_inference_steps} 步）")
+
+        def call_after_loop(self, seed, prompt, latents, config, **kwargs):
+            step_callback(config.num_inference_steps, config.num_inference_steps, "解碼影像中…")
+
+    cb = _StepProgressCallback()
+    model.callbacks.register(cb)
+    try:
+        yield
+    finally:
+        for name in ("before_loop", "in_loop", "after_loop"):
+            subscribers = getattr(model.callbacks, name, [])
+            if cb in subscribers:
+                subscribers.remove(cb)
+
+
 def generate(model, key, *, prompt, seed, width, height, steps=None, guidance=None,
              negative_prompt=None, image_paths=None, step_callback=None):
     """統一的生成呼叫；步數與 guidance 沒指定時用 MODELS 裡的預設。"""
@@ -301,34 +342,15 @@ def generate(model, key, *, prompt, seed, width, height, steps=None, guidance=No
         if image_paths:
             kw["image_paths"] = [str(p) for p in image_paths]
 
-        cb = None
-        if step_callback and hasattr(model, "callbacks"):
-            class _StepProgressCallback:
-                def call_before_loop(self, seed, prompt, latents, config, **kwargs):
-                    step_callback(0, config.num_inference_steps, "開始降噪…")
-
-                def call_in_loop(self, t, seed, prompt, latents, config, time_steps=None, **kwargs):
-                    cur = getattr(time_steps, "n", None)
-                    if cur is None:
-                        cur = t + 1 if isinstance(t, int) else 1
-                    step_callback(cur, config.num_inference_steps, f"降噪中（第 {cur}/{config.num_inference_steps} 步）")
-
-                def call_after_loop(self, seed, prompt, latents, config, **kwargs):
-                    step_callback(config.num_inference_steps, config.num_inference_steps, "解碼影像中…")
-
-            cb = _StepProgressCallback()
-            model.callbacks.register(cb)
-
-        try:
+        with _step_progress(model, step_callback):
             return model.generate_image(**kw)
-        finally:
-            if cb and hasattr(model, "callbacks"):
-                if cb in getattr(model.callbacks, "in_loop", []):
-                    model.callbacks.in_loop.remove(cb)
-                if cb in getattr(model.callbacks, "before_loop", []):
-                    model.callbacks.before_loop.remove(cb)
-                if cb in getattr(model.callbacks, "after_loop", []):
-                    model.callbacks.after_loop.remove(cb)
+    if m["kind"] == "flux3":
+        if negative_prompt:
+            print(f"ℹ️ {key}：負面提示詞不會生效", flush=True)
+        kw = dict(image_paths=[str(p) for p in image_paths]) if image_paths else {}
+        with _step_progress(model, step_callback):
+            return model.generate_image(seed=seed, prompt=prompt, num_inference_steps=steps, width=width,
+                                        height=height, guidance=guidance, **kw)
     if m["kind"] in ("z_image", "qwen"):
         if image_paths:
             raise SystemExit(f"✗ {key} 不支援參考圖")

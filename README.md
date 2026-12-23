@@ -20,7 +20,7 @@
 |---|---|---|---|---|---|
 | **Juggernaut XL v9 Lightning** | ComfyUI | 創作免授權 | **寫實主模型**。毛孔皮膚質感頂級，配合 IP-Adapter plus-face / FaceDetailer 達成 100% 臉部還原與多姿勢一致。 | ✅ **穩跑**<br>（批次需每張 unload；大圖需 Tiled） | 🚀 **充裕順跑** |
 | **FLUX.2-klein-4B** (`klein-4b`) | mflux | Apache-2.0 (商用) | **遊戲立繪主力**。6 步蒸餾，~62s/張；年齡變化敏感（19→35 歲明顯變老）、無斑點、提示詞遵循度高。 | ✅ **推薦首選**<br>（負擔極輕、速度快） | 🚀 **極速秒出** |
-| **FLUX.2-klein-9B** (`klein-9b`) | mflux | 非商用（個人） | **照片修圖／旅遊合成主力**。4 步蒸餾，照片感天花板，支援多圖參考修臉與 LoRA/LoKr。 | ⚠️ **需降規使用**<br>（限 768 寬、必掛 MemorySaver，swap ~9GB） | ✅ **推薦配備**<br>（可順跑 1024 與 LoRA） |
+| **FLUX 3 Image Klein** (`flux3-klein`) | mflux ≥0.23 | 年營收 < US$5M 可商用 | **照片修圖／旅遊合成／手機版／GUI 主力**（取代 klein-9B）。16 步，支援多張參考圖；用 `.venv-mflux25` 跑。 | 未實測 | ✅ **推薦配備**<br>（生圖峰值約 11GB） |
 | **FLUX.1-schnell GGUF + PuLID** | ComfyUI | Apache-2.0 (商用) | FLUX 4 步出圖 + PuLID 臉部特徵鎖定。約 70–100s。 | ✅ **穩跑** (~12-14GB) | 🚀 **充裕** |
 | **Z-Image-Turbo 4-bit** (`z-image-turbo-q4`) | mflux | 個人（標籤爭議） | 寫實照片感強，~173s/張，細節豐富；換 seed 姿勢差異小。 | ✅ **穩跑** (峰值僅 6.4GB) | 🚀 **充裕** |
 | **Z-Image-Turbo 官方版** (`z-image-turbo`) | mflux | Apache-2.0 (商用) | 9 步蒸餾寫實。但官方權重為 **F32（31GB）**。 | ❌ **不可用**<br>（第 2 步記憶體不足被系統強制 kill） | ⚠️ **需 32GB+** |

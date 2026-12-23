@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""本地 FLUX.2 klein-9B 生圖 worker（隨需載入 + 閒置自動卸載）。
+"""本地 FLUX 3 Klein 生圖 worker（隨需載入 + 閒置自動卸載）。
 
 設計：
-  - 用 **mflux 的 venv** 跑（不是 server 的 .venv）：
-        ~/.local/share/uv/tools/mflux/bin/python klein_worker.py
+  - 用 **mflux ≥0.23 的 venv** 跑（不是 server 的 .venv）：
+        .venv-mflux25/bin/python cloud/klein_worker.py
   - server.py 在收到「本地模型」請求時才把它拉起（隨需啟動），平時不佔 RAM。
   - 模型在「第一次 /generate」才真正載入（lazy）；之後常駐重用。
   - 閒置 KLEIN_IDLE 秒（預設 600=10 分）沒有請求 → **整個 process 結束**，
@@ -29,7 +29,7 @@ IDLE_SECONDS = int(os.environ.get("KLEIN_IDLE", "600"))
 
 _model = None
 _model_edit = None
-_model_uncensored = False
+MODEL_KEY = "flux3-klein"
 _lock = threading.Lock()       # 單 GPU → 生成序列化
 _last = time.time()            # 最後一次活動時間（給閒置卸載用）
 
@@ -50,28 +50,21 @@ def _prepare_refs(raw_refs, out_dir):
         return raw_refs
 
 
-def _load(edit: bool = False, uncensored: bool = False):
-    """第一次呼叫才載入 klein-9B；有參考圖時載入 Flux2KleinEdit，純文字生圖載入 Flux2Klein。32GB 機器採 8-bit 量化。"""
-    global _model, _model_edit, _model_uncensored
-    if _model is not None and (_model_edit != edit or _model_uncensored != uncensored):
-        print(f"[klein_worker] 切換模型模式 (edit={edit}, uncensored={uncensored})，釋放先前模型...", flush=True)
+def _load(edit: bool = False):
+    """第一次呼叫才載入 FLUX 3 Klein；有參考圖時載入編輯版，純文字生圖載入一般版。"""
+    global _model, _model_edit
+    import sys
+    sys.path.insert(0, str(REPO_ROOT / "recipes"))
+    import local_models as lm
+    if _model is not None and _model_edit != edit:
+        print(f"[klein_worker] 切換模型模式 (edit={edit})，釋放先前模型...", flush=True)
         _model = None
-        import gc
-        gc.collect()
-
+        lm.free()
     if _model is None:
-        import sys
-        sys.path.insert(0, str(REPO_ROOT / "recipes"))
-        import local_models as lm
-        quantize = 8 if lm.total_ram_gb() >= 30 else 4
-        low_ram = (lm.total_ram_gb() < 30)
-        model_key = "klein-9b-uncensored" if uncensored else "klein-9b"
-        cls_name = "Flux2KleinEdit" if edit else "Flux2Klein"
-        print(f"[klein_worker] 正在載入 {cls_name} ({model_key}, quantize={quantize}, low_ram={low_ram})...", flush=True)
-        _model = lm.load(model_key, "personal", quantize=quantize, edit=edit, low_ram=low_ram, single_run=False)
+        print(f"[klein_worker] 正在載入 {MODEL_KEY} (edit={edit})...", flush=True)
+        _model = lm.load(MODEL_KEY, "personal", edit=edit)
         _model_edit = edit
-        _model_uncensored = uncensored
-        print(f"[klein_worker] 模型已就緒 ({model_key}, edit={edit}, quantize={quantize})", flush=True)
+        print(f"[klein_worker] 模型已就緒 ({MODEL_KEY}, edit={edit})", flush=True)
     return _model
 
 
@@ -89,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            self._json(200, {"ok": True, "loaded": _model is not None, "edit": _model_edit, "uncensored": _model_uncensored})
+            self._json(200, {"ok": True, "loaded": _model is not None, "edit": _model_edit})
         else:
             self._json(404, {"ok": False, "error": "not found"})
 
@@ -103,7 +96,6 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(self.rfile.read(n) or b"{}")
             prompt = req["prompt"]
             raw_images = req.get("images") or []
-            uncensored = bool(req.get("uncensored"))
         except Exception as e:  # noqa: BLE001
             self._json(400, {"ok": False, "error": f"bad request: {e}"})
             return
@@ -112,7 +104,7 @@ class Handler(BaseHTTPRequestHandler):
             _last = time.time()
             try:
                 is_edit = bool(raw_images)
-                model = _load(edit=is_edit, uncensored=uncensored)
+                model = _load(edit=is_edit)
                 seed = int(req.get("seed") or int(time.time()))
 
                 prep_refs = []
@@ -129,21 +121,12 @@ class Handler(BaseHTTPRequestHandler):
                             "Photorealistic camera photo, natural lighting, sharp focus on the face."
                         )
 
-                gen_kw = dict(
-                    seed=seed,
-                    prompt=prompt,
-                    num_inference_steps=int(req.get("steps", 4)),
-                    width=int(req.get("width", 1024)),
-                    height=int(req.get("height", 1024)),
-                    guidance=float(req.get("guidance", 1.0)),
-                )
-                if prep_refs:
-                    gen_kw["image_paths"] = prep_refs
-
-                img = model.generate_image(**gen_kw)
-                os.makedirs(OUT_DIR, exist_ok=True)
+                import local_models as lm  # _load 已把 recipes/ 放進 sys.path
+                img = lm.generate(model, MODEL_KEY, prompt=prompt, seed=seed,
+                                  width=int(req.get("width", 1024)), height=int(req.get("height", 1024)),
+                                  image_paths=prep_refs or None)
                 fn = req.get("out_name") or f"local_{int(time.time())}.png"
-                img.save(path=os.path.join(OUT_DIR, fn))
+                lm.save(img, os.path.join(OUT_DIR, fn))
                 _last = time.time()
                 self._json(200, {"ok": True, "filename": fn, "seed": seed, "edit": is_edit})
             except Exception as e:  # noqa: BLE001

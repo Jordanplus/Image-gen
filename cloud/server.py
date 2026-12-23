@@ -35,15 +35,15 @@ HERE = Path(__file__).resolve().parent
 OUT_DIR = Path(tempfile.gettempdir()) / "imagegen_out"
 OUT_DIR.mkdir(exist_ok=True)
 
-# ── 本地模型（FLUX.2 klein-4B，跑在這台 24GB Mac Mini）────────────────────────
+# ── 本地模型（FLUX 3 Klein）────────────────────────────────────────────────
 # 由 klein_worker.py 承載：隨需啟動、閒置 10 分自動結束釋放 RAM（見該檔說明）。
 # worker 用 mflux 的 venv 跑（與 server 的 .venv 隔離），server 只透過本機 HTTP 溝通。
-MFLUX_PY = os.path.expanduser("~/.local/share/uv/tools/mflux/bin/python")
+MFLUX_PY = str(HERE.parent / ".venv-mflux25" / "bin" / "python")  # FLUX 3 需 mflux ≥0.23
 KLEIN_WORKER = str(HERE / "klein_worker.py")
 KLEIN_PORT = int(os.environ.get("KLEIN_PORT", "8772"))
 KLEIN_URL = f"http://127.0.0.1:{KLEIN_PORT}"
 KLEIN_IDLE = os.environ.get("KLEIN_IDLE", "600")  # 閒置幾秒後 worker 自我結束
-LOCAL_MODELS = {"local/flux2-klein-9b", "local/flux2-klein-9b-uncensored"}  # 手機下拉用這個 value 走本地
+LOCAL_MODELS = {"local/flux3-klein"}  # 手機下拉用這個 value 走本地
 
 # ── 圖像模型 → 寫 prompt 時要對齊的目標 ────────────────────────────────────────
 # 不同家族吃的 prompt 風格不同，寫 prompt 的 system 指令要跟著手機上選到的模型走，
@@ -71,25 +71,18 @@ PROMPT_TARGETS = {
         "Nano Banana 2 (gemini-3.1-flash-image)",
         "It reads prompts as natural language and is the fast tier, so keep to one "
         "clearly described scene in plain sentences rather than a keyword list."),
-    "local/flux2-klein-9b": (
-        "FLUX.2 klein-9B",
-        "It is a high-fidelity distilled model with reference image editing capability. "
+    "local/flux3-klein": (
+        "FLUX 3 Image Klein",
+        "Write one complete caption of the finished picture: framing, subject, clothing, background, lighting. "
+        "Do not write a short edit command, and avoid metaphors and similes, because it draws them literally. "
         "When reference images are provided, call them image 1, image 2... and explicitly state: "
-        "'Keep the person\'s face, identity, facial features, skin tone, and hairstyle identical to the reference photo.' "
-        "Describe the scene and lighting with concrete visual details."),
-    "local/flux2-klein-9b-uncensored": (
-        "FLUX.2 klein-9B Uncensored",
-        "It is an uncensored high-fidelity distilled model with reference image editing capability. "
-        "When reference images are provided, call them image 1, image 2... and explicitly state: "
-        "'Keep the person\'s face, identity, facial features, skin tone, and hairstyle identical to the reference photo.' "
-        "Describe the scene, attire, and lighting with direct, vivid visual details."),
+        "'Keep the person\'s face, identity, facial features, skin tone, and hairstyle identical to the reference photo.'"),
 }
-# prompt 字數上限：2.5/9B 要寫參考圖角色與保留項，80 字太緊；其餘維持 80。
+# prompt 字數上限：2.5／FLUX 3 要寫參考圖角色與保留項，80 字太緊；其餘維持 80。
 PROMPT_MAX_WORDS = {
     "openai/gpt-image-2.5-sunburst": 120,
     "openai/gpt-image-2.5-flare": 120,
-    "local/flux2-klein-9b": 120,
-    "local/flux2-klein-9b-uncensored": 120,
+    "local/flux3-klein": 120,
 }
 
 _worker_proc = None
@@ -110,6 +103,9 @@ def ensure_klein_worker():
     global _worker_proc
     if _klein_health():
         return
+    if not os.path.exists(MFLUX_PY):
+        raise RuntimeError("這台還沒裝 FLUX 3 環境，請在專案根目錄執行："
+                           "uv venv --python 3.12 .venv-mflux25 && uv pip install --python .venv-mflux25 mflux==0.25.0 'opencv-python>=4.14,<5'")
     with _worker_lock:
         if _klein_health():
             return
@@ -173,15 +169,11 @@ def get_config():
         "is_32gb": is_32gb,
         "local_models": [
             {
-                "id": "local/flux2-klein-9b",
-                "label": "本地 9B · 8-bit 極致寫實 (32GB M5, ~40秒)" if is_32gb else "本地 9B · 4-bit 寫實 (24GB Mac mini, ~90秒)"
-            },
-            {
-                "id": "local/flux2-klein-9b-uncensored",
-                "label": "本地 9B · 8-bit 無審查 (32GB M5, ~40秒)" if is_32gb else "本地 9B · 4-bit 無審查 (24GB Mac mini, ~90秒)"
+                "id": "local/flux3-klein",
+                "label": "本地 FLUX 3 Klein (32GB M5, 約 75 秒；有參考圖約 2 分)" if is_32gb else "本地 FLUX 3 Klein (24GB Mac mini, 未實測)"
             }
         ],
-        "default_model": "local/flux2-klein-9b" if is_32gb else "openai/gpt-image-2.5-sunburst",
+        "default_model": "local/flux3-klein" if is_32gb else "openai/gpt-image-2.5-sunburst",
         "default_resolution": "1K" if is_32gb else "",
     }
 
@@ -391,7 +383,7 @@ def generate(
             prompt = intent
             yield ev({"stage": "prompt", "prompt": prompt})
 
-        # 2.5) 本地模型分支（FLUX.2 klein-4B）：隨需拉起 worker → 本機生圖 → 同樣心跳保活。
+        # 2.5) 本地模型分支（FLUX 3 Klein）：隨需拉起 worker → 本機生圖 → 同樣心跳保活。
         #      免 apipass 額度；第一次會等 worker 啟動+載入模型（較久），之後常駐重用。
         if model in LOCAL_MODELS:
             yield ev({"stage": "generating"})
@@ -406,10 +398,8 @@ def generate(
 
             def _work_local():
                 try:
-                    is_uncensored = (model == "local/flux2-klein-9b-uncensored")
                     payload = json.dumps({"prompt": prompt, "width": w, "height": h,
-                                          "steps": 4, "guidance": 1.0, "images": ref_paths,
-                                          "uncensored": is_uncensored,
+                                          "images": ref_paths,
                                           "out_name": out_name}).encode()
                     rq = urllib.request.Request(f"{KLEIN_URL}/generate", data=payload,
                                                 headers={"Content-Type": "application/json"})

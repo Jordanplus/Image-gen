@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """個人組 · 真實照片臉部瑕疵精修（不商用）：只修臉部皮膚，照片其他部分保持原解析度、完全不動。
 
-流程：OpenCV 找臉 → 以臉為中心裁正方形 → klein 參考圖編輯「只去掉痘痘／斑點，其他不變」
+流程：OpenCV 找臉 → 以臉為中心裁正方形 → FLUX 3 Klein 參考圖編輯「只去掉痘痘／斑點，其他不變」
       → 裁切框比編輯尺寸大很多時用 SeedVR2 放大回去（高解析照片的臉才不會比周圍糊）
       → 對齊整體色調 → 用羽化橢圓遮罩貼回原圖（頭髮、背景、衣服不受影響）。
-預設 klein-9B（FLUX Non-Commercial License，只限個人用途）；--model klein-4b 較快（Apache-2.0）。
+預設 FLUX 3 Klein（2026-12-23 起，取代 klein-9B）；--model klein-4b 較快（Apache-2.0，會重新下載權重）。
 
 跑（專案根目錄）：
-  ~/.local/share/uv/tools/mflux/bin/python recipes/personal/retouch_face.py photo.jpg \
-      [-o out.jpg] [--model klein-9b|klein-4b] [--box x,y,w,h] [--seed 0] [--dry-run]
+  .venv-mflux25/bin/python recipes/personal/retouch_face.py photo.jpg \
+      [-o out.jpg] [--model flux3-klein|klein-4b] [--box x,y,w,h] [--seed 0] [--dry-run]
 輸出預設在 outputs/personal_retouch/：<檔名>_retouched.<副檔名> 與 <檔名>_compare.jpg（修前／修後臉部並排）。
 """
 import argparse
@@ -19,6 +19,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import local_models as lm  # noqa: E402
 
+# FLUX 3 要的是「完成圖的完整描述」，不是一句編輯指令（mflux 的 FLUX 3 README〈Writing prompts〉）。
+PROMPT_FLUX3 = ("The same close-up portrait photograph as the reference image, the same person with the same face, "
+                "facial features, expression, gaze, eyes, eyebrows, hair, makeup, clothing and background, the same "
+                "pose, framing, lighting and colours. The facial skin is clear and healthy, free of acne, pimples, "
+                "blemishes and dark spots, with natural pores and fine natural skin texture.")
 PROMPT = ("Retouch this portrait photo. Remove only the acne, pimples, blemishes and dark spots from the "
           "facial skin while keeping natural skin texture. Keep everything else exactly the same: the same "
           "person and identity, facial features, expression, eyes, eyebrows, hair, makeup, lighting, colors "
@@ -129,11 +134,11 @@ def main():
     ap = argparse.ArgumentParser(description="真實照片臉部瑕疵精修（個人用途）")
     ap.add_argument("photo")
     ap.add_argument("-o", "--output", default=None)
-    ap.add_argument("--model", default="klein-9b", choices=["klein-9b", "klein-4b"])
+    ap.add_argument("--model", default="flux3-klein", choices=["flux3-klein", "klein-4b"])
     ap.add_argument("--box", default=None, help="偵測不到臉時手動給臉的位置 x,y,w,h（原圖像素）")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--edit-size", type=int, default=EDIT_SIZE,
-                    help="編輯時的臉部尺寸（16 的倍數）；24GB 機器跑 klein-9B 記憶體不夠時改 768")
+                    help="編輯時的臉部尺寸（16 的倍數）；記憶體不夠時改 768")
     # 預設 0.7：2026-09-15 真實照片模擬 0.5／0.7／1.0，0.7 斑點大致消失、皮膚仍自然；1.0 皮膚被磨平。
     ap.add_argument("--strength", type=float, default=0.7,
                     help="修圖強度 0–1（預設 0.7）：1＝完全用修過的臉，會比較像磨皮；0.5 斑點只淡化")
@@ -172,7 +177,7 @@ def main():
     model = lm.load(a.model, "personal", edit=True, low_ram=True, single_run=True)
     print(f"== 載入 {time.time() - t0:.0f}s；編輯尺寸 {a.edit_size}", flush=True)
     t1 = time.time()
-    result = lm.generate(model, a.model, prompt=PROMPT, seed=a.seed, width=a.edit_size, height=a.edit_size,
+    result = lm.generate(model, a.model, prompt=PROMPT_FLUX3 if a.model == "flux3-klein" else PROMPT, seed=a.seed, width=a.edit_size, height=a.edit_size,
                          image_paths=[crop_path])
     model = None
     lm.free()

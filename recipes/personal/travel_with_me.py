@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""個人組 · 把自己放進旅遊場景（不商用）：用你的 1–3 張臉部照片當參考，klein 多參考圖編輯生成。
+"""個人組 · 把自己放進旅遊場景（不商用）：用你的 1–3 張臉部照片當參考，FLUX 3 Klein 多參考圖編輯生成。
 
-預設 klein-9B（FLUX Non-Commercial License，只限個人用途）；--model klein-4b 較快（Apache-2.0）。
+預設 FLUX 3 Klein（2026-12-23 起，取代 klein-9B）；--model klein-4b 較快（Apache-2.0，會重新下載權重）。
 一次抽多顆 seed 再挑臉最像的一張（同 LESSONS §3：長相與年紀感受 seed 影響很大）。
 
 跑（專案根目錄）：
-  ~/.local/share/uv/tools/mflux/bin/python recipes/personal/travel_with_me.py \
+  .venv-mflux25/bin/python recipes/personal/travel_with_me.py \
       --refs me1.jpg me2.jpg --scene "standing on the Charles Bridge in Prague at sunrise, river behind" \
-      [--size 832x1216] [--seeds 2] [--model klein-9b|klein-4b] [--dry-run]
+      [--size 832x1216] [--seeds 2] [--model flux3-klein|klein-4b] [--dry-run]
 輸出在 outputs/personal_travel/<時間>/。
 """
 import argparse
@@ -60,7 +60,7 @@ def main():
     ap.add_argument("--size", default="832x1216", help="寬x高，需為 16 的倍數")
     ap.add_argument("--seeds", type=int, default=2, help="抽幾顆 seed")
     ap.add_argument("--seed-start", type=int, default=1)
-    ap.add_argument("--model", default="klein-9b", choices=["klein-9b", "klein-4b"])
+    ap.add_argument("--model", default="flux3-klein", choices=["flux3-klein", "klein-4b"])
     ap.add_argument("--ref-size", type=int, default=768, help="參考照片裁臉後的邊長")
     ap.add_argument("--no-face-crop", action="store_true", help="不裁臉，整張等比縮到 --ref-size")
     ap.add_argument("--dry-run", action="store_true", help="只準備參考圖、印 prompt，不載模型")

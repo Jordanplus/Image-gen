@@ -1,5 +1,10 @@
 # status.md
 
+## 2026-12-23：FLUX 3 Klein 取代 klein-9B
+- 修臉、旅遊合成、手機版、GUI 都改用 `flux3-klein`，跑在獨立環境 `.venv-mflux25`；實測數字見 `docs/LOCAL-MODELS.md`。
+- GUI 改成固定用一位虛構成年人物，拿掉真人照片預設、上傳鎖臉與裸露／胸型選項；放大從 SUPIR（這台沒裝模型）改為 SeedVR2。
+- 未完成：Mac mini 尚未建 `.venv-mflux25`；`gen_compass_flux.py`、`flux2_resident.py`、`portrait_style_probe.py` 仍寫 klein-9B，執行會重新下載。
+
 ## 2026-09-18：32GB M5 MacBook Pro 極致鎖臉（多圖特徵錨定）與無審查生圖架構落地
 - **極致鎖臉架構升級（Multi-Reference Face Locking）**：
   - 以蘇菲·瑪索（Sophie Marceau）為基準測試資料，確立「正面高清主基準（`ref-03.jpeg`）＋ 側顏立體（`ref-01.jpg`）＋ 視角骨相（`ref-04.jpeg`）」最佳 3 圖互補黃金組合。
